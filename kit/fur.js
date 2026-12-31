@@ -1,14 +1,16 @@
 /* kit/fur.js — мех и ворс слоями: копии одной сетки, поднятые по нормали; чем выше слой, тем меньше волосков до него достаёт. Прозрачности нет, сортировать нечего.
-   Длина в точке — альфа цвета вершины, слой — атрибут aSh (0 — сама поверхность). Слои лежат в индексах подряд: на слабом устройстве верхние просто не рисуются. */
+   Длина в точке — альфа цвета вершины, слой — атрибут aSh (0 — сама поверхность). Слои лежат в индексах вразбивку: на слабом устройстве рисуется меньше первых, а длина меха та же. */
 import { THREE } from './three.js';
 import { mulberry32 } from './pure.js';
 import { clamp } from './math.js';
 
+/** Порядок слоёв: сама поверхность, кончики, потом середины промежутков. Сколько первых ни возьми, стоят они ровно и мех той же длины. */
+const spread = (n) => { const out = [0], left = new Set(Array.from({ length: n }, (_, i) => i + 1)); if (n) { out.push(n); left.delete(n); } while (left.size) { let best = 0, gap = -1; for (const i of left) { const d = Math.min(...out.map((j) => Math.abs(i - j))); if (d > gap) { gap = d; best = i; } } out.push(best); left.delete(best); } return out; };
 /** Сетка → та же сетка и n слоёв над ней одним куском. */
 export function shells(g, n) {
   const out = new THREE.BufferGeometry(), N = g.attributes.position.count, M = g.index.count, big = N * (n + 1) > 65535;
   for (const [k, a] of Object.entries(g.attributes)) { const T = a.array.constructor, d = new T(a.array.length * (n + 1)); for (let i = 0; i <= n; i++) d.set(a.array, i * a.array.length); out.setAttribute(k, new THREE.BufferAttribute(d, a.itemSize, a.normalized)); }
-  const sh = new Float32Array(N * (n + 1)), ix = new (big ? Uint32Array : Uint16Array)(M * (n + 1)); for (let i = 0; i <= n; i++) { sh.fill(i / Math.max(1, n), i * N, (i + 1) * N); for (let j = 0; j < M; j++) ix[i * M + j] = g.index.array[j] + i * N; }
+  const sh = new Float32Array(N * (n + 1)), ix = new (big ? Uint32Array : Uint16Array)(M * (n + 1)); const order = spread(n); for (let i = 0; i <= n; i++) { sh.fill(i / Math.max(1, n), i * N, (i + 1) * N); for (let j = 0; j < M; j++) ix[i * M + j] = g.index.array[j] + order[i] * N; }
   out.setAttribute('aSh', new THREE.BufferAttribute(sh, 1)); out.setIndex(new THREE.BufferAttribute(ix, 1)); out.boundingSphere = (g.boundingSphere ?? (g.computeBoundingSphere(), g.boundingSphere)).clone(); out.userData = { layer: M, layers: n }; return out;
 }
 /** Сколько слоёв рисовать: 0…1 от собранных. */

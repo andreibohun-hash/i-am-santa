@@ -8,6 +8,7 @@ import { createStage, PLATE, RUNGS, LOADS, AREA } from './stage.js';
 import { createPace, guess } from './pace.js';
 import { createLight } from './light.js';
 import { createModels } from './models.js';
+import { casters } from './shade.js';
 import { createBatches } from './batch.js';
 import { createLayers } from './layers.js';
 
@@ -180,7 +181,7 @@ export function createView({ canvas, W, theme, dev, quality = {} }) {
   batches.seen = (m) => shownAt(m.userData.place);
   /** Показать загруженное место: свои сетки и карты, пробы для подвижного, отражения; заливка и солнце темы гаснут. on: false — только подготовить; rest — отдавать кадры, пока грузится. */
   view.showPlace = async (P, { on = true, rest = null } = {}) => {
-    await models.place(P, { see: (a, b) => W.ray(a, b, { onlyStatic: true }).clear, rest }); places.set(P.name, P); P.on = P.lit.on = false; P.grade = { ...base, ...PLATE, ...P.data.json.grade, ...theme.grade }; P.reach = clamp(Math.hypot(P.max[0] - P.min[0], P.max[2] - P.min[2]) * 1.1, LOOK.FAR, 600);
+    await models.place(P, { see: (a, b) => W.ray(a, b, { onlyStatic: true }).clear, rest }); places.set(P.name, P); P.on = P.lit.on = false; P.grade = { ...base, ...PLATE, ...P.data.json.grade, ...theme.grade }; P.shade = casters(P.root); if (P.shade) scene.add(P.shade); P.reach = clamp(Math.hypot(P.max[0] - P.min[0], P.max[2] - P.min[2]) * 1.1, LOOK.FAR, 600);
     P.air = createLayers({ light, reflect: (r) => view.reflect(r, P) }); P.air.use(P);
     if (view.batches) { const mine = W.props.filter((p) => p.place === P.name).map((p) => [p, meshOf(p)]); batches.build(mine, true); await rest?.(); view.prepare(P); }
     if (on) view.turnPlace(P, true); return P;

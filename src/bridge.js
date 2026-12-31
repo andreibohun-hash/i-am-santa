@@ -17,12 +17,13 @@ export function createBridge({ g, core, people, dog, suit, sound, freeze, lamps,
   g.on('do.light', (e) => lamps.set(e.zone, e.on)); g.on('do.dark', (e) => lamps.dark(e.on));
   g.on('do.fall', (e) => people.all[e.npc]?.n.fall([0, 0, 2]));
   const gone = (id) => { const p = W.prop(id); if (p) { g.props.remove(p); B.gone.set(id, p.spec); } };
+  B.take = gone;
   g.on('do.eat', (e) => { gone(e.id); g.audio.sfx('crunch'); g.after(0.4, () => g.audio.sfx('chew')); g.fx.shards(W.eye().map((v, i) => v + W.dir()[i] * 0.35 - (i === 1 ? 0.1 : 0)), ['#b9803f', '#8a5a2a'], { n: 9, size: 0.012, power: 0.5 }); suit.kick(0.35); });
   g.on('do.spawn', (e) => { const s = B.gone.get(e.id); if (s) { B.gone.delete(e.id); g.props.add({ ...s, at: e.at }); } });
   // ---------- мешок: вещь уходит из мира вместе со своим описанием и возвращается такой же ----------
   const front = (d = 0.8, y = 0.9) => [P.pos[0] - Math.sin(P.yaw) * d, P.pos[1] + y, P.pos[2] - Math.cos(P.yaw) * d];
   /** Пёс перед тобой на расстоянии руки: его можно погладить, накормить и посадить в мешок. */
-  B.dogNear = () => { if (dog.inSack || core.state.visit) return false; const e = W.eye(), d = W.dir(), v = [dog.pos[0] - e[0], dog.pos[1] + 0.25 - e[1], dog.pos[2] - e[2]], D = Math.hypot(...v); if (D > 2.3 || Math.hypot(v[0], v[2]) > 1.45) return false; const c = (v[0] * d[0] + v[1] * d[1] + v[2] * d[2]) / D; return c > (P.aim ? 0.94 : 0.86); };
+  B.dogNear = () => { if (dog.inSack || core.state.visit) return false; const e = W.eye(), d = W.dir(), v = [dog.pos[0] - e[0], dog.pos[1] + 0.25 - e[1], dog.pos[2] - e[2]], D = Math.hypot(...v); if (D > 2.3 || Math.hypot(v[0], v[2]) > 1.45) return false; const c = (v[0] * d[0] + v[1] * d[1] + v[2] * d[2]) / D; return c > (P.aim ? (P.aim.fixed ? 0.95 : 0.985) : 0.86); };
   /** В мешок: вещь из рук или Бисквит. Событие place {zone: 'sack'} шлёт кит, ядро слышит его само. */
   B.stuff = (id) => {
     if (g.sack.full) { g.hud.toast({ en: 'The sack is full', ru: 'Мешок полон' }); return null; }

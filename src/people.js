@@ -2,7 +2,7 @@
    Модель цеха берётся, если есть описание assets/people/<имя>.json; нет — стоит лепная фигура.
    Комнаты, которых в доме ещё нет, — за закрытыми дверями: спящий там невидим, а когда встаёт, выходит из своей двери. */
 import { MOODS, POSES } from '../kit/npc.js';
-import { DEG, clamp } from '../kit/math.js';
+import { DEG, clamp, smooth } from '../kit/math.js';
 import { parseGlb, modelOf } from '../kit/glb.js';
 import { PEOPLE, DOG, route, zoneAt, ZONES, at } from './content.js';
 import { HERE } from './build.js';
@@ -14,6 +14,10 @@ Object.assign(MOODS, {
   soft: { brow: [0.02, -9, 0], lid: -46, low: -40, tilt: -4, pupil: 1.16, smile: 0.7, open: 0.1, wide: 0.86, teeth: 0, pose: 'idle', lean: 3, head: 0 },      // поверила
   live: { brow: [0, 0, 0], lid: -30, low: -48, tilt: 0, pupil: 1, smile: 0, open: 0, wide: 0.9, teeth: 0, pose: 'idle', lean: 0, head: 0 },      // смесь трёх, каждый кадр своя
 });
+// спит в кресле всерьёз: откинулся, рот открыт; грудь и рот дальше ведёт doze()
+Object.assign(MOODS.asleep, { lid: 74, low: -44, lean: -30, head: -40, open: 0.5, wide: 0.62, smile: 0, brow: [0.012, -8, 0] });
+/** Дыхание спящего в такт храпу: at — когда начался последний храп, вдох с храпом, выдох со свистом. */
+export const doze = (sec) => { const M = MOODS.asleep, inn = sec < 1.5 ? smooth(sec / 1.5) : 1 - smooth((sec - 1.5) / 1.9); M.lean = -30 - 6 * inn; M.head = -40 - 12 * inn; M.open = 0.55 + 0.75 * inn; M.wide = 0.5 - 0.1 * inn; };
 Object.assign(POSES, {
   cheek: { R: { u: [-66, 0, 34], f: [-128, 0, 0] } }, cheekPoke: { R: { u: [-66, 0, 34], f: [-128, 0, 0] }, L: { u: [-60, 0, -4], f: [-20, 0, 0] } },      // фонарик у щеки, светит вниз на живот
   torch: { R: { u: [-58, 0, 26], f: [-84, 0, 0] } }, torchUp: { R: { u: [-84, 0, 34], f: [-104, 0, 0] } },
@@ -22,6 +26,7 @@ Object.assign(POSES, {
 });
 const mixMood = (parts) => { const o = MOODS.live; for (const k of ['lid', 'low', 'tilt', 'pupil', 'smile', 'open', 'wide', 'teeth', 'skew', 'lean', 'head', 'shake']) o[k] = parts.reduce((s, [m, w]) => s + (MOODS[m][k] ?? 0) * w, 0); o.brow = [0, 1, 2].map((i) => parts.reduce((s, [m, w]) => s + MOODS[m].brow[i] * w, 0)); };
 
+const MADE = ['mia', 'greg'];      // чьи модели цеха уже готовы (assets/people); остальные до своей ночи — лепные и за дверью
 const pyjama = (c) => ({ top: c, pants: c });
 export const CAST = {
   mia: { height: 1.3, radius: 0.19, voice: { pitch: 310, speed: 1.15 }, walk: 'sneak', look: { ...pyjama('#2f5a3c'), skin: '#f0b996', hair: 'curly', hairColor: '#6b4226', nose: 'small', head: 1.28, eyes: '#4a5a3a', shoes: '#8a4a5a', collar: '#a3121a', buttons: '#d9c79a', brow: 1.15, blush: '#ee9a86' }, extra: { auto: false, tough: 1e9 } },
@@ -31,10 +36,9 @@ export const CAST = {
   walt: { height: 1.72, radius: 0.27, voice: 'old', walk: 'shuffle', look: { top: '#8a6a35', pants: '#54493f', skin: '#e9b596', hair: 'fringe', hairColor: '#d9d4c8', nose: 'big', fat: 1.15, wear: { face: 'glasses' } } },
 };
 
-const HOMES = { greg: { at: [3, 0.02, 10.8], yaw: 180, exit: [3, 0, 9.95] } };      // кто спит на виду: Грег — в своём кресле
+const HOMES = { greg: { at: [3, 0.02, 10.92], yaw: 180, exit: [3, 0, 9.95] } };      // кто спит на виду: Грег — в своём кресле
 export async function createPeople({ g, doors = {}, who = ['mia'] }) {
-  const all = {}, S = { all, moodMix: mixMood }, has = (u) => fetch(u, { method: 'HEAD' }).then((r) => r.ok, () => false);
-  const known = await Promise.all(who.map((id) => has(`assets/people/${id}.json`))); if (known.some(Boolean)) try { await g.npc.clips('assets/anims/base'); } catch { /* походки кита */ }
+  const all = {}, S = { all, moodMix: mixMood }, known = who.map((id) => MADE.includes(id)); if (known.some(Boolean)) try { await g.npc.clips('assets/anims/base'); } catch { /* походки кита */ }
   await Promise.all(who.map((id, i) => known[i] && g.npc.load(`assets/people/${id}`)));
   who.forEach((id, i) => {
     const C = CAST[id], d = PEOPLE[id], H = HOMES[id], [zone, x, z] = d.home, home = at(...d.home), away = !HERE.has(zone);

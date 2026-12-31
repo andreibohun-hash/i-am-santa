@@ -52,7 +52,7 @@ export function createSound({ g, places }) {
     if (near('wind')) { at.wind = now + 2.6 + R() * 2; A.sfx('wind', { pos: P.chimney, vol: 0.9 * bed, pitch: 0.8 + R() * 0.5 }); }
     if (near('crackle')) { at.crackle = now + 0.25 + R() * 1.3; A.sfx('crackle', { pos: P.fire, vol: (0.3 + R() * 0.5) * bed, pitch: 0.7 + R() * 0.7 }); }
     if (near('ember')) { at.ember = now + 1.5; A.sfx('ember', { pos: P.fire, vol: bed }); }
-    if (S.snore && near('snore')) { at.snore = now + 4.3; A.sfx('snore', { pos: P.greg, vol: 0.75 * lerp(1, 0.4, S.hush), pitch: S.snoreLow ? 0.94 : 1 }); }
+    if (S.snore && near('snore')) { at.snore = now + 4.3; S.snored = now; A.sfx('snore', { pos: P.greg, vol: 0.75 * lerp(1, 0.4, S.hush), pitch: S.snoreLow ? 0.94 : 1 }); }
     if (S.tv && near('tv')) { at.tv = now + 0.16 + R() * 0.35; A.sfx('telly', { pos: P.tv, vol: 0.8 * bed, pitch: 0.7 + R() * 0.9 }); }
     if (near('breath')) {      // спокойно не слышно; под лучом — мелко и дрожит; после бега — тяжело
       const fear = S.hush, vol = Math.max(fear * lerp(0.5, 1, S.alarm), S.run * 0.7), gap = lerp(1.7, lerp(1.05, 0.55, S.alarm), fear); inn = !inn; at.breath = now + gap * (inn ? 0.85 : 1.15); if (vol > 0.08) A.sfx(inn ? 'inhale' : 'exhale', { vol, pitch: lerp(0.85, 1.2, fear * S.alarm) }); S.phase = inn ? 1 : -1;

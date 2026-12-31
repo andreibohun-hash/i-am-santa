@@ -7,8 +7,8 @@ import { DEG, clamp, lerp, ease, smooth, add, sub, mul, len } from './math.js';
 
 /** Мех по материалу модели: сколько слоёв, какой длины (м), как густо. */
 const FUR = {
-  knit: { n: 4, kind: 'fuzz', len: 0.0042, dense: 0.9, root: 0.25, vary: 0.5, fall: 0.15 },
-  wool: { n: 2, kind: 'fuzz', len: 0.0022, dense: 1.6, root: 0.12, vary: 0.4, fall: 0.1 },
+  knit: { n: 2, kind: 'fuzz', len: 0.0042, dense: 0.9, root: 0.25, vary: 0.5, fall: 0.15 },
+  wool: { n: 1, kind: 'fuzz', len: 0.0022, dense: 1.6, root: 0.12, vary: 0.4, fall: 0.1 },
   fur: { n: 18, kind: 'fur', len: 0.027, dense: 1.5, root: 0.45, vary: 0.26, fall: 0.42 },
 };
 const all = new Map();

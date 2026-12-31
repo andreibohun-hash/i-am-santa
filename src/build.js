@@ -14,9 +14,9 @@ export const SHUT = {
 
 /* Что переехало на время сборки: id → [зона, x, y от пола, z]. */
 const MOVED = {
-  'cookie-3': ['foyer', 10.7, 0.82, 8.02], 'cookie-4': ['landing', 8.85, 0.82, 4.28], 'letter-jake': ['foyer', 10.64, 0.82, 7.85], 'letter-mia': ['living', 2.95, 0.02, 6.15], 'letter-walt': ['landing', 10.5, 0.52, 8.55],
+  'cookie-3': ['foyer', 10.7, 0.82, 8.02], 'cookie-4': ['landing', 8.85, 0.82, 4.28], 'letter-jake': ['foyer', 10.64, 0.82, 7.85], 'letter-mia': ['living', 2.95, 0.02, 6.15], 'letter-walt': ['landing', 10.5, 0.52, 8.74],
   'heir-star': ['balcony', 1.05, 0.82, 4.4], 'heir-angelfish': ['landing', 9.1, 0.82, 4.25], 'heir-macaroni': ['living', 0.42, 1.52, 7.78], 'heir-skate': ['foyer', 10.7, 0.52, 10.05], duck: ['foyer', 9.55, 0.16, 5.75], broom: ['landing', 10.72, 0.02, 9.3], 'candy-4': ['balcony', 5.8, 0.02, 4.3],
-  'dinner-gong': ['foyer', 10.6, 0.95, 5.45], 'mia-monitor': ['landing', 9.3, 0.82, 4.22], 'bell-string-3': ['foyer', 9.7, 0.34, 10.95], 'toy-robot': ['balcony', 2.2, 0, 4.35], 'phone-kitchen': ['foyer', 10.93, 1.3, 9.45], 'parents-phone': ['landing', 10.5, 0.52, 7.85], 'alarm-clock': ['landing', 10.5, 0.52, 9],
+  'dinner-gong': ['foyer', 10.6, 0.95, 5.45], 'mia-monitor': ['landing', 9.3, 0.82, 4.22], 'bell-string-3': ['foyer', 9.7, 0.34, 10.95], 'toy-robot': ['balcony', 2.2, 0, 4.35], 'phone-kitchen': ['foyer', 10.93, 1.3, 9.45], 'parents-phone': ['landing', 10.5, 0.52, 8.4], 'alarm-clock': ['landing', 10.5, 0.52, 9.1],
 };
 for (const g of [...GRAB, ...LIVE]) { const m = MOVED[g.id]; if (m) [g.zone, g.x, g.y, g.z] = m; }
 if (!GRAB.some((g) => g.id === 'cookie-extra')) GRAB.push({ ...GRAB.find((g) => g.id === 'cookie-1'), id: 'cookie-extra', x: 2.63, y: 0.48, z: 7.63 });

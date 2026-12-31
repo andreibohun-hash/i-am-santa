@@ -120,7 +120,7 @@ export function createHands({ view, W, theme, kind = 'human' }) {
     if (!hands[0].rig) return; H.belly?.frame(now, dt);
     const cam = view.camera, asp = view.size[0] / view.size[1], T = Math.tan(cam.fov * DEG / 2), run = view.run ?? 0, ph = P.stepped * 4.2;
     root.position.copy(cam.position); root.quaternion.copy(cam.quaternion); root.updateMatrixWorld(true);
-    if (H.suit) { const q = view.rung(); if (q !== st.rung) { st.rung = q; H.suit.trim([1, 1, 0.8, 0.6, 0.5, 0.4][q] ?? 0.4, view.stage.samples()); } H.suit.pull.value.set(st.sway[0] * 0.0035, clamp(-P.vel[1] * 0.003, -0.012, 0.012) + (view.dip?.x ?? 0) * -0.2, 0).applyAxisAngle(UP, P.yaw); }      // мех отстаёт от взгляда и прыжка
+    if (H.suit) { const q = view.rung(); if (q !== st.rung) { st.rung = q; H.suit.trim([0.78, 0.72, 0.6, 0.5, 0.4, 0.34][q] ?? 0.34, view.stage.samples()); } H.suit.pull.value.set(st.sway[0] * 0.0035, clamp(-P.vel[1] * 0.003, -0.012, 0.012) + (view.dip?.x ?? 0) * -0.2, 0).applyAxisAngle(UP, P.yaw); }      // мех отстаёт от взгляда и прыжка
     // камера повернулась — руки чуть отстают
     const dy = clamp((P.yaw - st.yaw) / Math.max(dt, 0.004), -6, 6), dp = clamp((P.pitch - st.pitch) / Math.max(dt, 0.004), -6, 6); st.yaw = P.yaw; st.pitch = P.pitch; const ks = ease(dt, 0.07); st.sway[0] = lerp(st.sway[0], dy, ks); st.sway[1] = lerp(st.sway[1], dp, ks);
     spring(st.jump, 0, Math.min(dt, 0.05), 150, 0.45);

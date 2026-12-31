@@ -1,6 +1,7 @@
 /* kit/actor.js — персонаж из GLB: сетка на костях Mixamo, клипы, походки и позы кита поверх них, взгляд, рука к вещи, падение куклой и подъём, живое лицо.
    Мозги, события и настроения — в npc.js, те же, что у лепной фигуры: игра меняет только look на model. Описание персонажа — assets/people/<имя>.json. */
 import { THREE } from './three.js';
+import { leanShadow } from './shade.js';
 import { parseGlb } from './glb.js';
 import { B, N, Clips, createRest, Solver, pose, qm, qs, reach, qBasis } from './skeleton.js';
 import { faceScale, faceMesh, mouthMesh, faceMaterial, mouthMaterial, faceUniforms, faceSet } from './face.js';
@@ -46,7 +47,7 @@ export function createActors({ view, light, W }) {
   A.make = (name, bones, spec = {}) => {
     const D = defs.get(name); if (!D) throw new Error(`Персонаж ${name} не загружен: await g.npc.load('assets/people/${name}')`); const { rest } = D, rig = new Rig(rest.n), sol = new Solver(rest), outer = new THREE.Group(), body = new THREE.Group(), C = A.clips, U = D.face ? faceUniforms() : null, ghost = new THREE.Group(), BB = {};
     for (const b of bones) { const o = new THREE.Object3D(); o.position.set(...b.p); BB[b.n] = o; (b.up ? BB[b.up] : ghost).add(o); } outer.add(body);
-    const add1 = (g, mat, shadow = true) => { const m = new THREE.SkinnedMesh(g, mat); m.bindMode = 'detached'; m.bind(rig, ID()); m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, rest.height * 0.5, 0), rest.height * 0.85); m.castShadow = shadow; m.receiveShadow = true; body.add(m); return m; };
+    const add1 = (g, mat, shadow = true) => { const m = new THREE.SkinnedMesh(g, mat); m.bindMode = 'detached'; m.bind(rig, ID()); m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, rest.height * 0.5, 0), rest.height * 0.85); m.castShadow = shadow; m.receiveShadow = true; if (shadow) leanShadow(m); body.add(m); return m; };
     for (const p of D.parts) { const lit = models.material(D.glb, p.mat, 'actor', { skin: true, tweak: (m) => { m.metalness = Math.min(m.metalness, D.o.metal ?? 0); m.roughness = D.o.roughness ?? (m.roughnessMap ? m.roughness : 0.78); if (p.face && U) faceMaterial(m, U); D.o.tint && m.color.set(D.o.tint); } }), m = add1(p.g, lit); if (spec.tint) m.material.color.set(spec.tint); }
     let mouth = null; if (D.mouthG && U) { const m = mouthMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, side: THREE.DoubleSide }), U); light.teach(m, 'actor'); mouth = add1(D.mouthG, m, false); }
     if (U) { const f = D.face, r = Math.max(...f.eye) * (f.ball ?? 1.22); U.fEye.value.set(f.eye[0], f.eye[1], r, f.irisSize ?? 0.6); U.fER.value.set(...f.eyes[0]); U.fEL.value.set(...f.eyes[1]); U.fIris.value.set(f.iris ?? '#5a3418'); U.fSkinR.value.copy(f.lid ? new THREE.Color(f.lid) : f.skin[0]); U.fSkinL.value.copy(f.lid ? new THREE.Color(f.lid) : f.skin[1]); const jy = f.eyes[0][1] - 0.045 * f.u, jz = rest.P0[rest.ix.Head][2] + 0.01, m = f.mouth?.[1]; U.fJaw.value.set(0, jy, jz); f.jawTurn = f.jaw ?? (m ? 0.3 * f.um * 0.111 / Math.hypot(m[1] - jy, f.z - jz) : 0.3); if (f.brows) { U.fBR.value.set(f.brows[0][0], f.brows[0][1], 0); U.fBL.value.set(f.brows[1][0], f.brows[1][1], 0); } }

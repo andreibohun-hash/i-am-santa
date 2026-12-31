@@ -31,7 +31,7 @@ export function createFreeze({ g, core, people, suit, sound, root }) {
   const gap = (n) => Math.hypot(n.pos[0] - P.pos[0], n.pos[2] - P.pos[2]);
 
   // ---------- события ядра ----------
-  g.on('visit.rise', (e) => { if (!people.all[e.who]) return; Object.assign(F, { who: e.who, alarm: 0, relax: 0, poked: 0, near2: false, cheek: false, jerks: 0, last: 0, close: 0, assist: 0, went: false }); go(e.how === 'meet' ? 'walk' : 'wake'); people.wake(e.who); const n = npc(); n.mood('sleepy').lookAt(null).pose(null);      // «ловит всё» перебивает позы: на время визита руки заняты фонариком
+  g.on('visit.rise', (e) => { if (!people.all[e.who]) return; Object.assign(F, { who: e.who, mine: false, alarm: 0, relax: 0, poked: 0, near2: false, cheek: false, jerks: 0, last: 0, close: 0, assist: 0, went: false }); go(e.how === 'meet' ? 'walk' : 'wake'); people.wake(e.who); const n = npc(); n.mood('sleepy').lookAt(null).pose(null);      // «ловит всё» перебивает позы: на время визита руки заняты фонариком
     audio.sfx('bed', { pos: n.pos, vol: 1.3 }); g.after(0.75, () => { torch.power = 1; torch.give(e.who); F.k = 0; audio.sfx('flick', { pos: n.pos, vol: 1.2 }); n.mood('suspicious').pose('torch'); say('rise', 1.7); hud.ping(() => npc()?.headPos(), { id: 'light', icon: '🔦', sec: 2.2, color: '#ffd88a' }); }); F.to = [n.pos[0], n.pos[1] + 0.4, n.pos[2] + 2]; });
   g.on('visit.come', () => { go('walk'); npc()?.pose('torch').mood('suspicious'); });
   g.on('visit.search', () => { go('search'); });
@@ -130,7 +130,11 @@ export function createFreeze({ g, core, people, suit, sound, root }) {
   }
 
   // ---------- кадр: взгляд, голова в плечи, палец ----------
-  let touched = -9; for (const k of ['pointerdown', 'pointermove']) root.addEventListener(k, (e) => { if (k === 'pointerdown' || e.buttons) touched = g.now; }, true);
+  // палец главнее: коснулся экрана под лучом — глаза больше не ведут сами до конца визита. Палец, что уже лежал на стике, не в счёт
+  let touched = -9; const at = new Map(), beam = () => ['found', 'stare', 'away', 'bless', 'bust'].includes(F.act);
+  root.addEventListener('pointerdown', (e) => { touched = g.now; at.set(e.pointerId, [e.clientX, e.clientY]); if (beam()) F.mine = true; }, true);
+  root.addEventListener('pointermove', (e) => { if (!e.buttons) return; touched = g.now; const a = at.get(e.pointerId); if (beam() && a && a[0] > root.clientWidth * 0.42 && Math.hypot(e.clientX - a[0], e.clientY - a[1]) > 8) F.mine = true; }, true);
+  for (const k of ['pointerup', 'pointercancel']) window.addEventListener(k, (e) => { at.delete(e.pointerId); }, true);
   F.frame = (dt, now) => {
     view.hideTarget = !!F.act && F.act !== 'wake' && core.state.v < 0.35;      // обводка вещей молчит, пока на тебя смотрят
     const n = npc(), hold = F.act === 'found' || F.act === 'stare' || F.act === 'away' || F.act === 'bless', still = core.state.v < 0.35, h = Math.min(dt, 0.05);
@@ -141,7 +145,7 @@ export function createFreeze({ g, core, people, suit, sound, root }) {
     if (n && torch.on) {
       // глаза сами ведут к лицу, пока палец не трогает экран; ядру этот поворот движением не считается
       const glance = (F.act === 'walk' || F.act === 'leave' && !F.backAt || F.act === 'wake' && el() > 0.8) && core.state.v < 0.35;      // шаги на лестнице: глаза сами косятся на свет, но не прыгают
-      if ((F.act === 'found' && el() > 0.55 || ['stare', 'away', 'bless', 'bust'].includes(F.act) || F.backAt || glance) && now - touched > 1.1 && !P.spin) {
+      if ((F.act === 'found' && el() > 0.55 || ['stare', 'away', 'bless', 'bust'].includes(F.act) || F.backAt || glance) && !F.mine && now - touched > (glance ? 2.5 : 0.6) && !P.spin) {
         const e = view.camera.position, q = n.headPos(), a0 = angDiff(P.yaw, Math.atan2(-(q[0] - e.x), -(q[2] - e.z))), a = glance ? Math.sign(a0) * Math.max(0, Math.abs(a0) - 26 * DEG) : a0, pt = clamp(Math.atan2(q[1] - e.y, Math.hypot(q[0] - e.x, q[2] - e.z)) - (F.act === 'bless' || F.act === 'bust' ? 0.02 : 0.055), -0.5, 0.25);
         if (Math.abs(a) < FREEZE.gazeMax * DEG) { const st = clamp(a * ease(h, 0.4), -FREEZE.gaze * h, FREEZE.gaze * h); P.yaw += st; F.assist += st; if (!glance) P.pitch += clamp((pt - P.pitch) * ease(h, 0.45), -FREEZE.gaze * h, FREEZE.gaze * h); }
       }

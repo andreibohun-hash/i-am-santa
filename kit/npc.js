@@ -165,7 +165,7 @@ export function createNpcs({ W, view, theme, seed = 5, actors = null }) {
   N.add = (o, hooks, given) => {
     const n = given ?? W.addNpc(o), F = o.model ? actors.make(o.model, BONES, { ...o, seed: list.length * 2.7 }) : createFigure(o.look, view, theme.palette, { lite: o.lite }), B = F.B, S = n.height / 1.7, R = mulberry32(seed * 977 + list.length * 131), P = W.player;
     if (F.actor) { const wear = F.wear; F.wear = (slot, what, opt) => wear(slot, what, opt, WEAR); for (const [slot, w] of Object.entries(o.look?.wear ?? {})) F.wear(slot, ...(Array.isArray(w) && typeof w[0] === 'string' ? [w[0], { color: w[1] }] : [w])); } else F.inner.scale.setScalar(S);
-    F.outer.userData.person = true; view.scene.add(F.outer);
+    F.outer.userData.person = true; F.outer.userData.npc = n.id; view.scene.add(F.outer);
     const face = { brow: 0, roll: 0, diff: 0, lid: -30, low: -48, tilt: 0, pupil: 1, smile: 0.35, open: 0, wide: 0.9, teeth: 0, skew: 0, lean: 0, head: 0, wob: 0, shake: 0 }, V = Object.fromEntries(Object.keys(face).map((k) => [k, 0]));
     const st = { mood: o.mood ?? 'calm', until: 0, back: o.mood ?? 'calm', pose: o.pose ?? null, anim: null, animAt: 0, animTo: 0, blinkAt: 1 + R() * 3, talkTo: 0, gaze: [0, 0], gazeAt: 0, yaw: 0, pitch: 0, sit: 0, flinch: { x: 0, v: 0 }, glance: null, seed: R() * 9, walk: o.walk ?? 'normal', gp: { ...GAITS.normal }, ph: 0, g0: 0 }; if (st.walk !== 'mood' && !GAITS[st.walk]) throw new Error('Нет походки ' + st.walk);
     const q = {}; for (const b of ['uArmL', 'uArmR', 'fArmL', 'fArmR', 'handL', 'handR', 'thighL', 'thighR', 'shinL', 'shinR', 'chest', 'neck']) q[b] = Q0;

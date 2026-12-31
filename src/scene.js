@@ -130,6 +130,6 @@ export function dress(world, W, addProp, { ru = true } = {}) {
   for (const g of GRAB) if (HERE.has(g.zone) && !have(g.id)) { const [x, y, z] = MOVE[g.id] ?? [g.x, g.y, g.z]; addProp({ id: g.id, tag: g.tags[0], at: [x, ZONES[g.zone].y + y, z], parts: small(g), mat: mats(g.mat), mass: g.mass, grab: g.tags.some((t) => TWO.has(t)) ? 'two' : 'one', breakable: ['glass', 'china'].includes(g.mat), data: { food: g.food } }); }
   // седьмая ступенька и цели «положить сюда»
   world.zone({ id: 'stair-13', tag: 'creak', at: [7.86, 1.7, 9.12], size: [1.7, 0.7, 0.24] });
-  for (const [id, [zone, x, y, z, r]] of Object.entries(TARGETS)) if (HERE.has(zone)) { const s = id.startsWith('stocking') ? W.spots.get(id)?.at : null; world.zone(s ? { id, tag: 'target', at: [s[0] + 0.02, s[1] - 0.42, s[2]], size: [0.36, 0.5, 0.36], target: { lob: 0.3 } } : { id, tag: 'target', at: [x, ZONES[zone].y + y - 0.12, z], size: [r * 2, 0.75, r * 2], target: { lob: 0.5 } }); }
+  for (const [id, [zone, x, y, z, r]] of Object.entries(TARGETS)) if (HERE.has(zone)) { const s = id.startsWith('stocking') ? W.spots.get(id)?.at : null; if (s) TARGETS[id].splice(1, 3, s[0] + 0.02, s[1] - 0.2, s[2]); world.zone(s ? { id, tag: 'target', at: [s[0] + 0.02, s[1] - 0.42, s[2]], size: [0.36, 0.5, 0.36], target: { lob: 0.3 } } : { id, tag: 'target', at: [x, ZONES[zone].y + y - 0.12, z], size: [r * 2, 0.75, r * 2], target: { lob: 0.5 } }); }
   return { doors };
 }
