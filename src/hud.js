@@ -22,8 +22,6 @@ export function createScreen({ g, core, bridge }) {
   // ---------- дело, бубенцы ----------
   const todo = { active: () => core.tasks().map((t) => ({ ...t, id: t.id, title: L(t.def.title), desc: L(t.def.desc ?? t.def.text), reward: t.def.reward, n: t.n ?? 0, count: t.count ?? t.def.count ?? 1, deadline: t.deadline ?? Infinity })) }; hud.tasks(todo); g.on('tasks.reset', () => hud.tasks(todo));
   hud.money(core.state.bells, ART.bells); g.on('money', (e) => { hud.money(e.total, ART.bells); if (e.why !== 'game') for (let i = 0; i < Math.min(3, e.n); i++) g.after(i * 0.09, () => g.audio.sfx('jingle', { vol: 1.3, pitch: 1 + i * 0.12 })); });
-  // расстояние у метки: в ките «3.8m», по-русски «3,8 м» (ОБХОД КИТА)
-  if (ru) new MutationObserver((l) => { for (const m of l) { const e = m.target.nodeType === 3 ? m.target.parentElement : m.target; if (!e?.closest?.('.mark')) continue; const x = e.lastChild, v = x?.textContent.replace(/(\d+)\.(\d)m$/, '$1,$2 м'); if (v && v !== x.textContent) x.textContent = v; } }).observe(root, { childList: true, subtree: true, characterData: true });
   // ---------- мешок ----------
   const bag = hud.el('bag', `${ART.sack}<b></b><small>${L(['Sack', 'Мешок'])}</small>`, 'button'); bag.setAttribute('aria-label', 'Sack'); root.append(bag); let full = -1;
   const count = () => { const n = core.state.sack.length; if (n !== full) { bag.classList.toggle('has', n > 0); bag.querySelector('b').textContent = n || ''; if (full >= 0) hud.bump(bag); full = n; } };

@@ -12,8 +12,9 @@ import { createActors } from './actor.js';
 import { createHud } from './hud.js';
 import { createGuide } from './guide.js';
 import { createTutor, createCheats, parseFlags } from './tutor.js';
-import { WORDS } from './words.js';
+import { WORDS, langOf } from './words.js';
 import { createInput, TOUCH } from './input.js';
+import { createSwipe, stickAt } from './swipe.js';
 import { createAudio, VOICES } from './audio.js';
 import { createFx } from './fx.js';
 import { loadPlace, buildPlace } from './place.js';
@@ -24,14 +25,14 @@ import { createBeam } from './beam.js';
 import { DEG, clamp, add, sub, mul, mix, norm, dist, len, qRot } from './math.js';
 import { project, boxInLens, makeLens, rayAt } from './lens.js';
 
-export { frameOf, toFrame, toWindow, mulberry32, createBus, createSave, createMeter, createFSM, createTasks, createLevel, createTutor, createCheats, parseFlags, project, boxInLens, makeLens, rayAt, FEEL, LOOK, TOUCH, MATS, MOODS, POSES, WEAR, GAITS, ARMS, VOICES, TORCH, THREE };
+export { frameOf, toFrame, toWindow, mulberry32, createBus, createSave, createMeter, createFSM, createTasks, createLevel, createTutor, createCheats, parseFlags, project, boxInLens, makeLens, rayAt, FEEL, LOOK, TOUCH, MATS, MOODS, POSES, WEAR, GAITS, ARMS, VOICES, TORCH, THREE, createSwipe, stickAt };
 const QUIET = new Set(['noise', 'look', 'npc.hear', 'enter', 'leave', 'swing']);      // в журнал не пишутся: слишком часто
 
 export async function createGame(opt) {
   const q = new URLSearchParams(location.search), hash = () => location.hash.slice(1), dev = hash().split('&').includes('dev') || q.has('dev');
   const css = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: new URL('./ui.css', import.meta.url).href }), cssOk = new Promise((ok) => { css.onload = css.onerror = ok; }); document.head.append(css);
   const root = document.getElementById('iam') ?? document.body.appendChild(Object.assign(document.createElement('div'), { id: 'iam' })); let canvas = root.querySelector('canvas.world'); if (!canvas) root.prepend(canvas = Object.assign(document.createElement('canvas'), { className: 'world' }));
-  const screen = createScreen(root, { full: opt.fullscreen !== false }), theme = { palette: {}, ...opt.theme }, lang = q.get('lang') ?? opt.lang ?? 'en', bus = createBus();
+  const screen = createScreen(root, { full: opt.fullscreen !== false }), theme = { palette: {}, ...opt.theme }, lang = q.get('lang') ?? opt.lang ?? langOf(opt.langs ?? ['en', ...Object.keys(opt.text ?? WORDS)]), bus = createBus();
   await Promise.all([RAPIER.init(), cssOk]); if (theme.font?.url) { const f = new FontFace(theme.font.family, `url(${theme.font.url})`, { weight: '100 1000' }); document.fonts.add(await f.load()); theme.hud = { font: theme.font.family, ...theme.hud }; } await Promise.all([document.fonts.load('900 20px KitFont', 'Aa'), lang === 'ru' && document.fonts.load('900 20px KitFont', 'Яя')]).catch(() => {});
 
   const text = opt.text ?? {}, t = (k) => { if (k && typeof k === 'object') return k[lang] ?? k.en ?? ''; return text[lang]?.[k] ?? WORDS[lang]?.[k] ?? text.en?.[k] ?? String(k ?? ''); };
@@ -45,7 +46,7 @@ export async function createGame(opt) {
 
   const audio = g.audio = createAudio({ W, muted: save.data.mute || q.has('mute'), onMute: (v) => save.patch({ mute: v }) });
   const fx = g.fx = createFx({ view, W, root, theme, reduced });
-  const hud = g.hud = createHud({ root, W, view, bus, theme, t, onPause: (v) => g.pause('card', v) });
+  const hud = g.hud = createHud({ root, screen, W, view, bus, theme, t, onPause: (v) => g.pause('card', v) });
   const hands = g.hands = createHands({ view, W, theme, kind: opt.player?.arms ?? 'human' });
   const actors = createActors({ view, light: view.light, W }), ncs = createNpcs({ W, view, theme, seed: opt.seed ?? 5, actors });
   /** Фонарик: g.torch.give('greg').aim('belly') — README, «Фонарик». */
@@ -110,7 +111,7 @@ export async function createGame(opt) {
     menu() { hud.opened ? hud.close() : g.goto('menu'); }, mute: () => audio.mute(),
   };
   const holdOn = new Map(); let tapAt = { t: 0, edge: 0 };
-  const input = g.input = createInput({ root, canvas, screen, hud, W, view, act, sens: opt.sens ?? 1, labels: opt.labels ?? true, t, onFirst: (now) => { audio.unlock(); if (now) g.emit('first-touch'); } });
+  const input = g.input = createInput({ root, canvas, screen, hud, W, view, act, sens: opt.sens ?? 1, labels: opt.labels ?? true, t, onFirst: (now) => { audio.unlock(); if (now) g.emit('first-touch'); } }); input.user = clamp(+save.data.sens || 1, ...TOUCH.SENS);
   if (q.has('nolock')) input.lock = false; input.layout(BTN); hud.button = input.face; hud.menuButton.addEventListener('click', () => g.goto('menu'));
 
   // ---------- снимок, видоискатель, зеркало ----------
@@ -170,7 +171,7 @@ export async function createGame(opt) {
   /** Стереть сохранение и начать с чистого листа. */
   g.wipe = () => { save.reset(); g.emit('wipe'); location.hash = ''; location.reload(); };
   screens.set('game', () => { hud.close(); });
-  screens.set('menu', async () => { const snd = () => audio.muted ? 'Sound: off' : 'Sound: on', un = () => save.data.unlockAll ? 'Lock levels again' : 'Unlock everything', r = await hud.card({ title: opt.title ?? opt.id, buttons: [{ id: 'play', label: 'Play' }, ...g.menuItems, { id: 'fix', label: 'Fix the world', kind: 'alt' }, { id: 'snd', label: snd(), kind: 'alt', keep: () => { audio.mute(); return snd(); } }, ...(g.tutor?.active ? [{ id: 'skip', label: 'Skip tutorial', kind: 'alt' }] : []), ...(cheats ? [{ id: 'cheats', label: 'Cheats', kind: 'cheat' }] : [{ id: 'un', label: un(), kind: 'cheat', keep: () => { g.unlockAll(!save.data.unlockAll); return un(); } }, { id: 'wipe', label: 'Reset progress', kind: 'cheat' }])] }); if (g.screenName === 'menu') g.screenName = 'game'; if (r === 'fix') g.reset(); if (r === 'wipe') g.wipe(); if (r === 'skip') g.tutor?.skip(); if (r === 'cheats') { g.goto('cheats'); return r; } g.menuItems.find((x) => x.id === r)?.on?.(); return r; });
+  screens.set('menu', async () => { const snd = () => audio.muted ? 'Sound: off' : 'Sound: on', un = () => save.data.unlockAll ? 'Lock levels again' : 'Unlock everything', r = await hud.card({ title: opt.title ?? opt.id, buttons: [{ id: 'play', label: 'Play' }, ...g.menuItems, { id: 'fix', label: 'Fix the world', kind: 'alt' }, { id: 'snd', label: snd(), kind: 'alt', keep: () => { audio.mute(); return snd(); } }, { label: 'Sensitivity', slider: { min: TOUCH.SENS[0], max: TOUCH.SENS[1], step: 0.05, mark: 1, value: input.user, on: (v) => { input.user = v; save.patch({ sens: v }); } } }, ...(g.tutor?.active ? [{ id: 'skip', label: 'Skip tutorial', kind: 'alt' }] : []), ...(cheats ? [{ id: 'cheats', label: 'Cheats', kind: 'cheat' }] : [{ id: 'un', label: un(), kind: 'cheat', keep: () => { g.unlockAll(!save.data.unlockAll); return un(); } }, { id: 'wipe', label: 'Reset progress', kind: 'cheat' }])] }); if (g.screenName === 'menu') g.screenName = 'game'; if (r === 'fix') g.reset(); if (r === 'wipe') g.wipe(); if (r === 'skip') g.tutor?.skip(); if (r === 'cheats') { g.goto('cheats'); return r; } g.menuItems.find((x) => x.id === r)?.on?.(); return r; });
   g.unlockAll = (on = true) => { save.patch({ unlockAll: on }); g.emit('unlock', { on }); return on; };
   /** Починить мир: предметы и персонажи на местах, осколки убраны. */
   g.reset = (o) => { hands.hands.forEach((h) => { h.act = h.gest = null; }); W.reset(o); fx.clear(); for (const p of W.props) { p.shown = false; p.fly = null; const m = view.meshOf(p); view.scene.add(m); m.scale.setScalar(1); } fx.flash('#ffffff', 0.5, 0.9); audio.sfx('level'); };
@@ -181,12 +182,14 @@ export async function createGame(opt) {
       with — какие ещё места оставить на виду. Место ещё грузится — чёрный экран подождёт. → Promise; события travel, travel.mid, travel.done. */
   g.travel = (o) => { if (trip) return trip.job; const name = o.place ?? g.place?.name; if (o.place && !g.places[name] && !loading.has(name)) throw new Error('Переход: нет места ' + name); input.releaseAll(); P.enabled = false; W.useEnd(); trip = { o: { out: 0.45, hold: 0.25, into: 0.8, ...o }, name, phase: 'out', t: 0, from: view.placed?.name ?? null }; trip.job = new Promise((ok) => { trip.ok = ok; }); g.emit('travel', { place: name, from: trip.from }); view.stage.fadeCol.set(o.color ?? '#050302'); return trip.job; };
   Object.defineProperty(g, 'travelling', { get: () => trip?.name ?? null });
+  /** Опечатка в имени точки не должна оставить игрока под чёрным экраном: пишем ошибку и ставим на первую точку места. */
+  const lost = (id, Pl) => { console.error(`Переход: нет точки ${id}${Pl ? ' в месте ' + Pl.name + '; есть: ' + Object.keys(Pl.spots).join(', ') : ''}`); return Pl?.spots.start ?? Object.values(Pl?.spots ?? {})[0] ?? null; };
   function tripFrame(real) {
     const T = trip, { o } = T, dark = (k) => { view.stage.fade = k; if (view.stage.safe) canvas.style.opacity = 1 - k; }; T.t += Math.min(real, 0.05);
     if (T.phase === 'out') { const k = clamp(T.t / Math.max(0.01, o.out)); dark(k * k); if (k >= 1) T.phase = 'wait'; }
     else if (T.phase === 'wait') {      // экран чёрный: здесь можно всё, что дёргает
       const Pl = g.places[T.name]; if (!Pl && loading.has(T.name)) return; if (Pl && !Pl.ready) { view.prepare(Pl); return; } if (Pl) { const keep = new Set([T.name, ...(o.with ?? Pl.with)]); for (const q of Object.values(g.places)) if (!keep.has(q.name)) q.on && view.turnPlace(q, false); for (const k of keep) if (k !== T.name && g.places[k] && !g.places[k].on) view.turnPlace(g.places[k], true); view.turnPlace(Pl, true); g.place = Pl; }
-      const s = typeof o.to === 'string' ? Pl?.spots[o.to] ?? W.spots.get(o.to) : null, at = s?.at ?? (Array.isArray(o.to) ? o.to : null); if (o.to && !at) throw new Error('Переход: нет точки ' + o.to); if (at) { const yaw = o.yaw ?? (s ? s.yaw + 180 : P.yaw / DEG); P.teleport(at, yaw); P.pitch = (o.pitch ?? 0) * DEG; view.eyeY = null; P.safe = [...at]; P.safeAt = W.t; if (!o.keepStart) P.start = { pos: [...at], yaw: P.yaw }; }
+      const s = typeof o.to === 'string' ? Pl?.spots[o.to] ?? W.spots.get(o.to) ?? lost(o.to, Pl) : null, at = s?.at ?? (Array.isArray(o.to) ? o.to : null);  if (at) { const yaw = o.yaw ?? (s ? s.yaw + 180 : P.yaw / DEG); P.teleport(at, yaw); P.pitch = (o.pitch ?? 0) * DEG; view.eyeY = null; P.safe = [...at]; P.safeAt = W.t; if (!o.keepStart) P.start = { pos: [...at], yaw: P.yaw }; }
       o.mid?.(g); g.emit('travel.mid', { place: T.name, from: T.from }); T.phase = 'hold'; T.t = 0; T.n = 0;
     } else if (T.phase === 'hold') { if (++T.n > 3 && T.t >= o.hold) { T.phase = 'in'; T.t = 0; P.enabled = true; } }
     else { const k = clamp(T.t / Math.max(0.01, o.into)); dark((1 - k) ** 2); if (k >= 1) { dark(0); trip = null; view.pace.reset(); g.emit('travel.done', { place: T.name, from: T.from }); T.ok(g.place); } }
@@ -196,7 +199,7 @@ export async function createGame(opt) {
   let last = 0, acc = 0, live = false; const ms = [];
   g.onStep = (fn) => { steps.push(fn); return g; }; g.onFrame = (fn) => { frames.push(fn); return g; }; g.after = W.after;
   function frame(real, k = acc / W.dt) {
-    const dt = real * fx.scale * (g.paused ? 0 : 1); view.kick *= 1 - Math.min(1, real * 11); if (finder.on) view.kick = 0; view.place(k, Math.max(dt, 1e-4), finder.on ? null : fx); view.sync(k, W.t); hands.clear = input.area(); sackView.frame(W.t, Math.max(dt, 1e-4)); hands.frame(W.t, Math.max(dt, 1e-4)); ncs.frame(k, W.t, Math.max(dt, 1e-4)); sackView.after(); beam.frame(W.t, Math.max(dt, 1e-4), k, view.rung()); fx.frame(dt, real); audio.frame(); view.mirrorsFrame();
+    const dt = real * fx.scale * (g.paused ? 0 : 1); input.look(); view.kick *= 1 - Math.min(1, real * 11); if (finder.on) view.kick = 0; view.place(k, Math.max(dt, 1e-4), finder.on ? null : fx); view.sync(k, W.t); hands.clear = input.area(); sackView.frame(W.t, Math.max(dt, 1e-4)); hands.frame(W.t, Math.max(dt, 1e-4)); ncs.frame(k, W.t, Math.max(dt, 1e-4)); sackView.after(); beam.frame(W.t, Math.max(dt, 1e-4), k, view.rung()); fx.frame(dt, real); audio.frame(); view.mirrorsFrame();
     if (trip) tripFrame(real); if (!g.paused) for (const f of frames) f(dt, W.t);
     const will = W.mainWill(), h = P.held; input.face('grab', { icon: will ?? (h ? 'drop' : 'grab'), dim: !will }); input.face('throw', { dim: !h }); input.frame(); if (P.grounded && P.stepped - (g.stepAt ?? 0) > 0.75) { g.stepAt = P.stepped; audio.sfx('step', { vol: 0.5 }); }
     view.live = !g.paused && !document.hidden; view.dirXZ = [-Math.sin(P.yaw), 0, -Math.cos(P.yaw)]; view.render(real * 1000, dt, !P.move[0] && !P.move[1]); if (g.tutor) { const h = g.tutor.hint(W.t); guide.show(h && { ...h.step, strong: h.strong }); } guide.frame(real); hud.frame(real); if (hud.dev) hud.dev.textContent = `${view.ms.toFixed(1)} ms  ${Math.round(1000 / view.ms)} fps  dpr ${view.dpr().toFixed(2)}  rung ${view.rung()}/${view.load}\n${view.calls} calls  ${(view.tris / 1000).toFixed(1)}k tris\nbodies ${W.props.filter((p) => p.state === 'free' && !p.fixed && !p.body.isSleeping()).length}/${W.props.length}  cpu ${g.cpu?.toFixed(2)} ms\n${P.aim ? P.aim.id : '—'}  ${W.t.toFixed(1)}s`;

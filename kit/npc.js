@@ -208,7 +208,7 @@ export function createNpcs({ W, view, theme, seed = 5, actors = null }) {
       /** Одни глаза: косится на точку sec секунд, голова остаётся как была. */
       eyesTo(x, sec = 1) { st.peek = x === null ? null : { x, to: W.t + sec }; return c; },
       teleport(at, yaw) { W.stop(n); n.pos = [...(Array.isArray(at) ? at : W.spotOf(at, n))]; n.prev = [...n.pos]; if (yaw !== undefined) n.yaw = n.prevYaw = yaw * DEG; return c; },
-      show(on) { st.shown = !!on; F.outer.visible = !!on; return c; },
+      show(on) { st.shown = !!on; F.outer.visible = !!on && !st.veil; return c; },
     };
     n.onHit = (e) => { st.flinch.v += 9; st.flinchDir = e.dir; hooks.hit?.(c, e); if (F.actor && e.force > n.tough * 0.45 && n.state === 'up' && !n.goal && !n.sits) F.actor.once('hit', W.t, { rate: 1.25, sec: 0.7 }); if (n.auto && e.part !== 'hands') { st.glance = { at: P.pos, to: W.t + 1.6 }; if (e.force < n.tough) c.mood('angry', 3); } };
     n.onFall = () => { c.mood('panic'); st.back = 'calm'; st.anim = null; hooks.fall?.(c); };
@@ -218,7 +218,7 @@ export function createNpcs({ W, view, theme, seed = 5, actors = null }) {
 
     let was = 'up';
     c.frame = (k, now, dt) => {
-      { const gone = n.state === 'sack' || !!view.away?.(n); if (gone !== st.gone || gone) { st.gone = gone; F.outer.visible = !gone && st.shown !== false; if (n.held) view.meshOf(n.held).visible = !gone; } if (gone) return; }      // его место спрятано: рисовать нечего
+      { const gone = n.state === 'sack' || !!view.away?.(n); if (gone !== st.gone || gone) { st.gone = gone; F.outer.visible = !gone && st.shown !== false; if (n.held) view.meshOf(n.held).visible = !gone; } if (gone) return; if (st.veil !== (st.veil = !!view.unseen?.(n))) { F.outer.visible = !st.veil && st.shown !== false; if (n.held) view.meshOf(n.held).visible = !st.veil; } }      // его место спрятано: рисовать нечего
       if (st.until && now > st.until) { st.until = 0; st.mood = st.back; }
       if (n.state !== was) { if (n.state === 'down') { st.mood = 'dizzy'; hooks.down?.(c); } if (n.state === 'rising') st.mood = 'surprised'; if (was === 'rising' && n.state === 'up') { st.mood = st.back = n.auto ? 'angry' : 'calm'; if (n.auto) { c.play('shake'); st.back = o.mood ?? 'calm'; st.until = now + 3.5; } hooks.up?.(c); } was = n.state; }
       const M = MOODS[st.mood], t = now + st.seed, since = now - n.since, up = n.state === 'up', pop = 0.05 + 0.05 * (st.pop && now - st.pop < 0.3 ? 0 : 1);

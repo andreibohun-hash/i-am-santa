@@ -136,6 +136,7 @@ export function createFreeze({ g, core, people, suit, sound, root }) {
   root.addEventListener('pointermove', (e) => { if (!e.buttons) return; touched = g.now; const a = at.get(e.pointerId); if (beam() && a && a[0] > root.clientWidth * 0.42 && Math.hypot(e.clientX - a[0], e.clientY - a[1]) > 8) F.mine = true; }, true);
   for (const k of ['pointerup', 'pointercancel']) window.addEventListener(k, (e) => { at.delete(e.pointerId); }, true);
   F.frame = (dt, now) => {
+    { const cool = ['found', 'stare'].includes(F.act); if (cool !== F.cool) { F.cool = cool; g.input.sens = cool ? 0.55 : 1; } }      // под лучом взгляд спокойнее: ползунок игрока кит умножает сам
     view.hideTarget = !!F.act && F.act !== 'wake' && core.state.v < 0.35;      // обводка вещей молчит, пока на тебя смотрят
     const n = npc(), hold = F.act === 'found' || F.act === 'stare' || F.act === 'away' || F.act === 'bless', still = core.state.v < 0.35, h = Math.min(dt, 0.05);
     suit.show = hold; P.eye = lerp(P.eye, hold && still ? FREEZE.eye : 1.75, ease(h, hold ? 0.35 : 0.5)); const fov = view.fovNow(), want = F.act === 'stare' || F.act === 'found' || F.act === 'bless' ? FREEZE.fov : 58; view.fov = Math.abs(fov - want) < 0.05 ? (want === 58 ? null : want) : lerp(fov, want, ease(h, 0.6));

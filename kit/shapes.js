@@ -191,3 +191,11 @@ export function colliderOf(model, parts, shape) {
   }
   return { t: 'hull', c, h, pts: new Float32Array([...uniq.values()].flat()) };
 }
+/** Соседние вершины — одна: остаётся ближайшая к середине клетки. → новый список треугольников по тем же вершинам. */
+export function coarse(pos, idx, cell, from = 0, to = idx.length, tag = null) {      // tag(i) — что ещё не сливать: другой кусок развёртки, другой цвет
+  const by = new Map(), mine = new Map(), key = tag ? (i) => Math.floor(pos[i * 3] / cell) + ',' + Math.floor(pos[i * 3 + 1] / cell) + ',' + Math.floor(pos[i * 3 + 2] / cell) + '|' + tag(i) : (i) => Math.floor(pos[i * 3] / cell) * 73856093 ^ Math.floor(pos[i * 3 + 1] / cell) * 19349663 ^ Math.floor(pos[i * 3 + 2] / cell) * 83492791;
+  for (let t = from; t < to; t++) { const i = idx[t]; if (mine.has(i)) continue; const k = key(i); let c = by.get(k); if (!c) by.set(k, c = [0, 0, 0, 0, -1, 1e9]); c[0] += pos[i * 3]; c[1] += pos[i * 3 + 1]; c[2] += pos[i * 3 + 2]; c[3]++; mine.set(i, c); }
+  for (const [i, c] of mine) { const d = (pos[i * 3] - c[0] / c[3]) ** 2 + (pos[i * 3 + 1] - c[1] / c[3]) ** 2 + (pos[i * 3 + 2] - c[2] / c[3]) ** 2; if (d < c[5]) { c[5] = d; c[4] = i; } }
+  const out = [], seen = new Set(); for (let t = from; t < to; t += 3) { let a = mine.get(idx[t])[4], b = mine.get(idx[t + 1])[4], c = mine.get(idx[t + 2])[4]; if (a === b || b === c || a === c) continue; if (b < a && b < c) [a, b, c] = [b, c, a]; else if (c < a && c < b) [a, b, c] = [c, a, b]; const k = a + ',' + b + ',' + c; if (seen.has(k)) continue; seen.add(k); out.push(a, b, c); }
+  return out;
+}

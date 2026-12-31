@@ -14,7 +14,7 @@ const el = (cls, html = '', tag = 'div') => { const e = document.createElement(t
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const icon = (x) => !x ? '' : ICONS[x] ?? (/^<svg/.test(x) ? x : `<span class="em">${esc(x)}</span>`);
 
-export function createHud({ root, W, view, bus, theme, t, onPause }) {
+export function createHud({ root, screen, W, view, bus, theme, t, onPause }) {
   const hud = el('hud'); root.append(hud); for (const [k, v] of Object.entries(theme.hud ?? {})) root.style.setProperty('--' + k, typeof v === 'number' ? v + 'px' : theme.palette?.[v] ?? v);
   const dot = el('dot'), tasksE = el('tasks'), top = el('top'), row = el('row'), meters = el('meters'), toasts = el('toasts'), hintE = el('hint'), menuB = el('menu-b', ICONS.menu, 'button'), finder = el('finder'); top.append(row); row.append(menuB); hud.append(finder, dot, meters, tasksE, top, toasts, hintE); menuB.setAttribute('aria-label', 'Menu');
   const H = { root: hud, finderEl: finder, menuButton: menuB, icons: ICONS, moneyIcon: theme.money ?? '🪙' };
@@ -58,11 +58,17 @@ export function createHud({ root, W, view, bus, theme, t, onPause }) {
   H.toast = (text, { sec = 1.8, icon: ic, big = false } = {}) => { const e = el('toast' + (big ? ' big' : ''), (ic ? `${esc(ic)} ` : '') + esc(t(text))); e.style.setProperty('--sec', sec + 's'); toasts.append(e); while (toasts.children.length > 3) toasts.firstChild.remove(); setTimeout(() => e.remove(), sec * 1000); };
   H.hint = (text) => { hintE.textContent = text ? t(text) : ''; };
   let over = null;
+  /** Ползунок в карточке: { label, slider: { min, max, step, value, mark, on(v) } }. Своими касаниями: кадр бывает повёрнут, а ползунок браузера этого не любит. */
+  const slider = ({ label, slider: o }) => {
+    const e = el('slide', '<b></b><em></em><div class="line"><u></u><i></i></div>'), line = e.querySelector('.line'), n = o.step ? Math.max(0, Math.ceil(-Math.log10(o.step))) : 2; let v = o.value, id = null; e.querySelector('b').textContent = t(label);
+    const paint = () => { e.style.setProperty('--v', (v - o.min) / (o.max - o.min)); e.querySelector('em').textContent = '×' + v.toFixed(Math.min(n, 2)).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, ''); }, put = (x) => { const r = screen.rect(line); let q = o.min + clamp((x - r.x) / r.width) * (o.max - o.min); if (o.mark !== undefined && Math.abs(q - o.mark) < (o.max - o.min) * 0.03) q = o.mark; else if (o.step) q = Math.round(q / o.step) * o.step; q = clamp(+q.toFixed(4), o.min, o.max); if (q !== v) { v = q; paint(); o.on?.(v); } };
+    e.addEventListener('pointerdown', (ev) => { ev.preventDefault(); id = ev.pointerId; try { e.setPointerCapture(id); } catch { /* нет захвата */ } put(screen.at(ev)[0]); }); e.addEventListener('pointermove', (ev) => { if (ev.pointerId === id) put(screen.at(ev)[0]); }); for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) e.addEventListener(k, () => { id = null; }); paint(); return e;
+  };
   /** Карточка поверх игры. buttons: [{ id, label, kind: 'alt' | 'cheat' | 'chip', keep } | { head: 'Подзаголовок' }]; cls — свой класс; возвращает обещание с id нажатой. pause: false — мир не останавливать. */
   H.card = ({ title, text, icon: ic, image, buttons = [{ id: 'ok', label: 'OK' }], pause = true, html, cls = '' } = {}) => new Promise((done) => {
     H.close(); const o = over = el('over'), c = el('card ' + cls); o.append(c); c.innerHTML = (ic ? `<div class="icon">${esc(ic)}</div>` : '') + (title ? `<h2>${esc(t(title))}</h2>` : '') + (text ? `<p>${esc(t(text))}</p>` : '') + (html ?? ''); if (image) { const i = image.nodeName ? image : Object.assign(new Image(), { src: image }); i.classList.add('pic'); c.prepend(i); }
     const box = el('btnsrow'); c.append(box); const end = (id) => { if (over === o) over = null; o.remove(); if (pause) onPause(false); done(id); }; o.end = end;
-    for (const b of buttons) { if (b.head) { const h = el('head'); h.textContent = t(b.head); box.append(h); continue; } const e = el('go ' + (b.kind ?? ''), '', 'button'); e.textContent = t(b.label); e.addEventListener('click', () => { if (b.keep) { const r = b.keep(e); if (typeof r === 'string') e.textContent = t(r); } else end(b.id ?? b.label); }); box.append(e); } root.append(o); if (pause) onPause(true);
+    for (const b of buttons) { if (b.head) { const h = el('head'); h.textContent = t(b.head); box.append(h); continue; } if (b.slider) { box.append(slider(b)); continue; } const e = el('go ' + (b.kind ?? ''), '', 'button'); e.textContent = t(b.label); e.addEventListener('click', () => { if (b.keep) { const r = b.keep(e); if (typeof r === 'string') e.textContent = t(r); } else end(b.id ?? b.label); }); box.append(e); } root.append(o); if (pause) onPause(true);
   });
   H.close = (id = null) => over?.end(id); Object.defineProperty(H, 'opened', { get: () => !!over });
   H.show = (what, on) => { const e = { tasks: tasksE, dot, top, meters }[what]; if (!e) throw new Error('Нет части экрана ' + what); e.style.display = on ? '' : 'none'; };
@@ -70,7 +76,7 @@ export function createHud({ root, W, view, bus, theme, t, onPause }) {
 
   H.frame = (dt) => {
     dot.classList.toggle('on', !!W.player.aim); if (purse && shown !== goal) { shown += Math.sign(goal - shown) * Math.max(1, Math.abs(goal - shown) * dt * 6); if (Math.abs(goal - shown) < 1) shown = goal; purse.lastChild.textContent = Math.round(shown); }
-    for (const [id, m] of marks) { const p = typeof m.pos === 'function' ? m.pos() : Array.isArray(m.pos) ? m.pos : W.spotOf(m.pos); m.e.style.display = p ? '' : 'none'; if (!p) continue; const q = [p[0], p[1] + m.lift, p[2]], s = pin(q, 40, 44, 6), d = Math.hypot(p[0] - W.player.pos[0], p[2] - W.player.pos[2]), txt = `${m.label ? t(m.label) + ' ' : ''}${d.toFixed(1)}m`; if (m.txt !== txt) m.e.lastChild.textContent = m.txt = txt; put(m.e, s.x, s.y + Math.sin(performance.now() / 260) * 3); }
+    for (const [id, m] of marks) { const p = typeof m.pos === 'function' ? m.pos() : Array.isArray(m.pos) ? m.pos : W.spotOf(m.pos); m.e.style.display = p ? '' : 'none'; if (!p) continue; const q = [p[0], p[1] + m.lift, p[2]], s = pin(q, 40, 44, 6), d = Math.hypot(p[0] - W.player.pos[0], p[2] - W.player.pos[2]), txt = `${m.label ? t(m.label) + ' ' : ''}${d.toFixed(1).replace('.', t('.'))}${t('m')}`; if (m.txt !== txt) m.e.lastChild.textContent = m.txt = txt; put(m.e, s.x, s.y + Math.sin(performance.now() / 260) * 3); }
     for (const [id, m] of pings) {
       if (performance.now() > m.until) { m.e.remove(); pings.delete(id); continue; } const p = typeof m.pos === 'function' ? m.pos() : Array.isArray(m.pos) ? m.pos : W.spotOf(m.pos); m.e.style.display = p ? '' : 'none'; if (!p) continue;
       const [X, Y] = view.size, s = view.toScreen(p), v = [p[0] - W.player.pos[0], p[2] - W.player.pos[2]], side = -(v[0] * Math.cos(W.player.yaw) - v[1] * Math.sin(W.player.yaw)) > 0 ? -1 : 1, inside = s.front && s.x > 30 && s.x < X - 30 && s.y > 60 && s.y < Y - 60;

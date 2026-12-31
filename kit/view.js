@@ -8,7 +8,8 @@ import { createStage, PLATE, RUNGS, LOADS, AREA } from './stage.js';
 import { createPace, guess } from './pace.js';
 import { createLight } from './light.js';
 import { createModels } from './models.js';
-import { casters } from './shade.js';
+import { casters, propShade } from './shade.js';
+import { createRooms, ROOMS } from './rooms.js';
 import { createBatches } from './batch.js';
 import { createLayers } from './layers.js';
 
@@ -139,7 +140,7 @@ export function createView({ canvas, W, theme, dev, quality = {} }) {
   const partCache = new Map();
   /** Меш прямо из таблицы деталей: шляпа, вещь на персонаже, украшение. */
   const partsMesh = (parts) => { const key = JSON.stringify(parts); let m = partCache.get(key); if (!m) partCache.set(key, m = build(parts, { pal, shade: 0 })); return modelMesh(m); };
-  const batches = createBatches({ scene });
+  const batches = createBatches({ scene }), shade = propShade({ scene });
   function meshOf(p) {
     let m = meshes.get(p); if (m) return m;
     m = modelMesh(p.model, W.center(p)); m.userData.room = light.rooms.size ? light.roomAt(W.center(p)) : null; for (const l of [p.spec.label ?? []].flat()) { const t = label(l); m.add(t); (m.userData.labels ??= []).push(t); }
@@ -153,7 +154,7 @@ export function createView({ canvas, W, theme, dev, quality = {} }) {
   /** Снять надпись вместе с её холстом: иначе каждая остаётся в памяти видеокарты. */
   const dropLabel = (m) => { m.removeFromParent(); m.geometry.dispose(); m.material.map?.dispose(); m.material.dispose(); };
   const dropMesh = (p) => {
-    const m = meshes.get(p); if (!m) return; batches.remove(p); m.userData.labels?.forEach(dropLabel); m.removeFromParent(); meshes.delete(p);
+    const m = meshes.get(p); if (!m) return; batches.remove(p); shade.drop(p); m.userData.labels?.forEach(dropLabel); m.removeFromParent(); meshes.delete(p);
     if (geos.size > LOOK.MODELS && ![...meshes.keys()].some((q) => q.model === p.model)) { const g = geos.get(p.model); g?.body?.dispose(); g?.glass?.dispose(); geos.delete(p.model); }   // бургеров из разных слоёв за вечер — сотни
   };
 
@@ -178,12 +179,26 @@ export function createView({ canvas, W, theme, dev, quality = {} }) {
   const view = { renderer, scene, front, camera, MAT, GLASS, label, dropLabel, modelMesh, partsMesh, meshOf, dropMesh, geoOf, addLight, bake, size: [1, 1], px: 2, bob: 0, fov: null, kick: 0, eyeY: null, hideTarget: false, lens: null, roll: 0, calls: 0, tris: 0, ms: 16, lamps, dome, stage, light, models };
   // ---------- места из Blender: загружено может быть несколько, видно то, где игрок ----------
   const places = view.places = new Map(), base = { ...stage.grade }, shownAt = (id) => places.get(id)?.on !== false;
-  batches.seen = (m) => shownAt(m.userData.place);
+  /* Комнаты за стеной: sight — что видно оттуда, где камера (kit/rooms.js); null — рисуется всё. */
+  const rooms = view.rooms = createRooms({ W }), lastSeen = new Map(), veiled = new Set(); let sight = null, sightKey = '', open = 0;
+  const inSight = (r) => !sight || !r?.box || r.pl !== view.placed?.lit || sight.has(r), veil = (key) => { if (key === sightKey) return; sightKey = key; const P = view.placed; if (P?.root) for (const e of P.root.children) { const r = e.userData.room; e.visible = e.userData.far && e.name.split('_')[1] !== r?.id || inSight(r); } };
+  const LOOKV = new THREE.Vector3(), dirIn = () => camera.getWorldDirection(LOOKV).toArray(), watch = (now) => {
+    const P = view.placed; if (!P?.lit || !rooms.on || open) { sight = null; veil('*'); return; } if (!rooms.done(P)) rooms.work(P); const set = rooms.from(P, camera.position.toArray(), { dir: dirIn(), v: camera.fov * DEG / 2, h: Math.atan(Math.tan(camera.fov * DEG / 2) * camera.aspect) }); if (!set) { sight = null; veil('*'); return; }
+    for (const r of set) lastSeen.set(r, now); for (const [r, t] of lastSeen) if (now - t < ROOMS.LINGER && now >= t && r.pl === P.lit) set.add(r); else if (!set.has(r)) lastSeen.delete(r); sight = set; veil([...set].map((r) => r.key).sort().join());
+  };
+  /** Показать всё на время: снимок, зеркало, отражения снимаются не оттуда, где игрок. */
+  const unveiled = (fn) => { if (open || !sight) return fn(); open++; const was = sight, key = sightKey; sight = null; veil('*'); for (const o of veiled) o.visible = true; batches.sync(); try { return fn(); } finally { open--; sight = was; veil(key); for (const o of veiled) o.visible = false; } };
+  /** Человек в комнате, которой отсюда не видно. */
+  view.unseen = (n) => { if (!sight || P_held(n)) return false; const near = light.roomsBy(n.pos, 0.5); return near.length > 0 && !near.some(inSight); }; const P_held = (n) => n.state === 'lifted' || n.state === 'flying';
+  /** Общая тень вещей: сетка, расставленная как в этом кадре. */
+  view.propShade = () => shade.sync(meshes);
+  view.sight = () => sight && [...sight].map((r) => r.id);
+  batches.seen = (m) => shownAt(m.userData.place) && inSight(light.homeOf(m));
   /** Показать загруженное место: свои сетки и карты, пробы для подвижного, отражения; заливка и солнце темы гаснут. on: false — только подготовить; rest — отдавать кадры, пока грузится. */
   view.showPlace = async (P, { on = true, rest = null } = {}) => {
-    await models.place(P, { see: (a, b) => W.ray(a, b, { onlyStatic: true }).clear, rest }); places.set(P.name, P); P.on = P.lit.on = false; P.grade = { ...base, ...PLATE, ...P.data.json.grade, ...theme.grade }; P.shade = casters(P.root); if (P.shade) scene.add(P.shade); P.reach = clamp(Math.hypot(P.max[0] - P.min[0], P.max[2] - P.min[2]) * 1.1, LOOK.FAR, 600);
+    await models.place(P, { see: (a, b) => W.ray(a, b, { onlyStatic: true }).clear, rest }); places.set(P.name, P); P.on = P.lit.on = false; P.grade = { ...base, ...PLATE, ...P.data.json.grade, ...theme.grade }; P.shade = await casters(P.root, rest); if (P.shade) scene.add(P.shade); P.reach = clamp(Math.hypot(P.max[0] - P.min[0], P.max[2] - P.min[2]) * 1.1, LOOK.FAR, 600);
     P.air = createLayers({ light, reflect: (r) => view.reflect(r, P) }); P.air.use(P);
-    if (view.batches) { const mine = W.props.filter((p) => p.place === P.name).map((p) => [p, meshOf(p)]); batches.build(mine, true); await rest?.(); view.prepare(P); }
+    if (view.batches) { const mine = W.props.filter((p) => p.place === P.name).map((p) => [p, meshOf(p)]); await batches.build(mine, true, rest); await rest?.(); view.prepare(P); }
     if (on) view.turnPlace(P, true); return P;
   };
   /** Подготовить спрятанное место в фоне: картинки — на видеокарту по одной, программы собирает сама видеокарта. Готово — P.ready; переход этого ждёт под чёрным экраном. */
@@ -195,8 +210,8 @@ export function createView({ canvas, W, theme, dev, quality = {} }) {
     const seen = new Set(), list = []; P.root.traverse((e) => { if (e.isMesh && !seen.has(e.material)) { seen.add(e.material); list.push(e); } }); for (const e of batches.list) if (e.material.userData.place === P.name) list.push(e);
     const a = stage.like(), b = new THREE.WebGLRenderTarget(16, 16, { type: stage.half || THREE.UnsignedByteType }); if (!a) return b.dispose();
     for (const e of list) {
-      const kids = scene.children.filter((o) => !o.isLight), vis = kids.map((o) => o.visible), own = P.root.children.map((o) => o.visible), cull = e.frustumCulled, on = e.visible, rt = renderer.getRenderTarget(); kids.forEach((o) => { o.visible = o === e || o === P.root && e.parent === P.root; }); if (e.parent === P.root) P.root.children.forEach((o) => { o.visible = o === e; }); e.visible = true; e.frustumCulled = false; const sh = renderer.shadowMap.needsUpdate; renderer.shadowMap.needsUpdate = false;
-      for (const t of [a, b]) { renderer.setRenderTarget(t); renderer.render(scene, camera); } renderer.setRenderTarget(rt); renderer.shadowMap.needsUpdate = sh; kids.forEach((o, i) => { o.visible = vis[i]; }); if (e.parent === P.root) P.root.children.forEach((o, i) => { o.visible = own[i]; }); e.visible = on; e.frustumCulled = cull; await rest(12);
+      const kids = scene.children.filter((o) => !o.isLight), vis = kids.map((o) => o.visible), own = P.root.children.map((o) => o.visible), cull = e.frustumCulled, on = e.visible, rt = renderer.getRenderTarget(); kids.forEach((o) => { o.visible = o === e || o === P.root && e.parent === P.root; }); if (e.parent === P.root) P.root.children.forEach((o) => { o.visible = o === e; }); e.visible = true; e.frustumCulled = false; if (e.isBatchedMesh && e.parent === P.root) { e.perObjectFrustumCulled = false; e.setVisibleAt(0, false); e.setVisibleAt(0, true); } const sh = renderer.shadowMap.needsUpdate; renderer.shadowMap.needsUpdate = false;
+      for (const t of [a, b]) { renderer.setRenderTarget(t); renderer.render(scene, camera); } renderer.setRenderTarget(rt); renderer.shadowMap.needsUpdate = sh; kids.forEach((o, i) => { o.visible = vis[i]; }); if (e.parent === P.root) P.root.children.forEach((o, i) => { o.visible = own[i]; }); e.visible = on; e.frustumCulled = cull; if (e.isBatchedMesh) e.perObjectFrustumCulled = true; await rest(12);
     } a.dispose(); b.dispose();
   };
   /** Место видно или спрятано. Спрятанное не рисуется вовсе; его вещи и люди живут, но не показываются. */
@@ -209,12 +224,12 @@ export function createView({ canvas, W, theme, dev, quality = {} }) {
   /** Чей это человек: его место названо в npc.add({ place }) или то, в чьей комнате он стоит. true — место спрятано, рисовать не надо. */
   view.away = (n) => places.size > 1 && (n.spec.place ? !shownAt(n.spec.place) : light.placeOf(n.pos)?.on === false);
   /** Снять отражения заново: место изменилось (погас свет, наступил вечер). room — только эту комнату. */
-  view.reflect = (room = null, P = view.placed) => { if (!P || !light.on) return; const rooms = room ? [room] : [...P.lit.rooms.values()]; for (const p of W.props) { if (p.place && !places.get(p.place)?.on) { const m = meshes.get(p); if (m) m.visible = false; continue; } const m = meshOf(p); QA(m, p.q); m.position.set(...p.pos); } batches.sync(); light.capture(rooms, { hide: [outline, dome, ...scene.children.filter((o) => o.userData.person)], far: [...P.far], twice: !room }); };
+  view.reflect = (room = null, P = view.placed) => { if (!P || !light.on) return; const rooms = room ? [room] : [...P.lit.rooms.values()]; for (const p of W.props) { if (p.place && !places.get(p.place)?.on) { const m = meshes.get(p); if (m) m.visible = false; continue; } const m = meshOf(p); QA(m, p.q); m.position.set(...p.pos); } batches.sync(); unveiled(() => light.capture(rooms, { hide: [outline, dome, ...scene.children.filter((o) => o.userData.person)], far: [...P.far], twice: !room })); };
   view.layers = { frame: (now) => { for (const P of places.values()) if (P.on) P.air.frame(now); } }; const layers = view.layers;
   /** Мягкое пятно под вещью: прямоугольник со скруглением, край растушёван. */
   const softBox = () => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), d = x.createImageData(64, 64); for (let j = 0; j < 4096; j++) { const u = (j % 64 - 31.5) / 32, w = ((j >> 6) - 31.5) / 32, k = Math.min(1, clamp(1 - (Math.abs(u) ** 2.6 + Math.abs(w) ** 2.6) ** (1 / 2.6), 0, 1) / 0.62); d.data.set([255, 255, 255, 255 * k * k * (3 - 2 * k)], j * 4); } x.putImageData(d, 0, 0); return new THREE.CanvasTexture(c); };
 
-  view.fovNow = () => view.fov ?? theme.fov ?? LOOK.FOV;
+  view.fovBase = theme.fov ?? LOOK.FOV; view.fovNow = () => view.fov ?? view.fovBase;
   // ---------- качество: ступень картинки под устройство; правила — pace.js ----------
   const phone = /Android/i.test(navigator.userAgent) ? 'android' : '', first = guess({ saved: quality.saved, mem: navigator.deviceMemory, cores: navigator.hardwareConcurrency, phone }, { rungs: RUNGS.length, loads: LOADS.length });
   if (quality.rung !== undefined && quality.rung !== null) Object.assign(first, { rung: Math.min(RUNGS.length - 1, quality.rung), load: 0 });
@@ -241,12 +256,12 @@ export function createView({ canvas, W, theme, dev, quality = {} }) {
   /** Собрать вещи из моделей в пачки по материалам — на старте, когда всё расставлено. */
   view.pack = () => { batches.build([...meshes]); view.batches = batches; view.reflect(); };
   view.sync = (k, now) => {      // предметы и пятна под ними
-    blobN = 0;
+    blobN = 0; watch(now); veiled.clear();
     for (const p of W.props) {
       if (p.place) { if (p === P.held || p.state === 'worn') p.place = view.placed?.name; else if (!places.get(p.place)?.on) { const m = meshes.get(p); if (m) m.visible = false; continue; } }      // взял с собой — вещь переехала вместе с игроком
       const m = meshOf(p), show = p.state === 'free' || p.state === 'float'; if (p.state === 'broken' || p.state === 'worn' || p.state === 'gone' || p.state === 'sack') { m.visible = false; continue; }
       if (!show) { m.visible = p.state !== 'held' || !!p.shown; continue; }      // в руке: место задают hands.js и npc.js
-      if (m.parent !== scene) { scene.add(m); m.scale.setScalar(1); } m.visible = true;
+      if (m.parent !== scene) { scene.add(m); m.scale.setScalar(1); } m.visible = p.fly || inSight(m.userData.room) || (veiled.add(m), false);
       let a = p.moved || p.fixed ? mix(p.prev.pos, p.pos, p.moved ? k : 1) : p.pos, q = p.moved ? qSlerp(p.prev.q, p.q, k) : p.q;
       const f = p.fly; if (f) { const t = (now - f.t) / f.dur; if (t >= 1) { p.fly = null; m.scale.setScalar(1); } else { const e = smooth(t); a = mix(f.pos, a, e); q = qSlerp(f.q, q, e); m.scale.setScalar(lerp(f.k ?? 1, 1, e)); } }
       m.position.set(...a); QA(m, q); if (p.roomOf !== p.state || (!p.moved && p.wasMoved)) { p.roomOf = p.state; rehome(p); } p.wasMoved = p.moved;
@@ -264,7 +279,7 @@ export function createView({ canvas, W, theme, dev, quality = {} }) {
   };
   let tick = 0, stale = true;
   const gl = renderer.getContext(), hand = (cam) => { gl.depthRange(0, 0.02); renderer.render(front, cam); gl.depthRange(0, 1); };      // руки поверх мира: им отдан самый ближний кусочек глубины, глубина комнаты цела — она нужна лучам и отражениям
-  const draw = () => { batches.sync(); renderer.render(scene, camera); if (view.showFront !== false) hand(camera); };
+  const draw = () => { batches.sync(camera.position, view.size[1] * Math.min(dpr, 1.5) / (2 * Math.tan(camera.fov * DEG / 2))); renderer.render(scene, camera); if (view.showFront !== false) hand(camera); };
   view.render = (ms = 16, dt = ms / 1000, free = true) => {
     adapt(ms, free); const sh = RUNGS[stage.rung].sh, f = view.dirXZ ?? [0, 0, -1]; renderer.info.reset(); tick++; if (light.on) { light.frame(P.pos, f, dt); layers.frame(W.t); if (stale || sh && tick % sh === 0) { renderer.shadowMap.needsUpdate = true; stale = false; } }
     stage.frame(draw, camera, light.U); view.calls = renderer.info.render.calls + (view.beam?.calls ?? 0); view.tris = renderer.info.render.triangles + (view.beam?.tris ?? 0);
@@ -274,7 +289,7 @@ export function createView({ canvas, W, theme, dev, quality = {} }) {
   const shotCam = new THREE.PerspectiveCamera();
   /** Рисует ровно тот кадр, что описан в lens (kit/lens.js): поза, угол и вырез одни и те же у видоискателя, снимка и оценки.
       size — [ширина, высота] картинки; before(i) — подготовить сцену к i-му подкадру (для смаза), frames — сколько подкадров усреднить. */
-  view.shoot = (L, { size = [512, 512], frames = 1, before, hands = false } = {}) => {
+  view.shoot = (L, o) => unveiled(() => shoot(L, o)); const shoot = (L, { size = [512, 512], frames = 1, before, hands = false } = {}) => {
     const out = document.createElement('canvas'); [out.width, out.height] = size; const x = out.getContext('2d'), full = [size[0] / L.crop.w, size[1] / L.crop.h];
     shotCam.fov = L.fov; shotCam.aspect = L.aspect; shotCam.near = 0.05; shotCam.far = LOOK.FAR; shotCam.position.set(...L.pos); QA(shotCam, qMul(qAxis([0, 1, 0], L.yaw), qAxis([1, 0, 0], L.pitch)));
     shotCam.setViewOffset(full[0], full[1], full[0] * L.crop.x, full[1] * L.crop.y, size[0], size[1]); shotCam.updateProjectionMatrix(); shotCam.updateMatrixWorld();
@@ -292,7 +307,7 @@ export function createView({ canvas, W, theme, dev, quality = {} }) {
     const M = { mesh: m, on: true, draw() { const n = new THREE.Vector3(Math.sin(yaw * DEG), 0, Math.cos(yaw * DEG)); if (cam) { c.position.set(...cam.from); c.lookAt(...cam.at); } else { const v = m.position.clone().sub(camera.position); if (v.dot(n) > -0.05) return; c.position.copy(m.position).addScaledVector(n, 0.03); c.lookAt(m.position.clone().add(v.reflect(n))); } m.visible = false; const o = outline.visible; outline.visible = false; dome.position.copy(c.position); renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, c); renderer.setRenderTarget(null); m.visible = true; outline.visible = o; dome.position.copy(camera.position); } };
     M.every = every; view.mirrors.push(M); return M;
   };
-  const MV = new THREE.Vector3(); view.mirrorsFrame = () => { tickN++; for (const M of view.mirrors) if (M.on && tickN % M.every === 0) { MV.copy(M.mesh.position).project(camera); if (MV.z < 1 && Math.abs(MV.x) < 1.4 && Math.abs(MV.y) < 1.4) { renderer.info.reset(); M.draw(); } } };
+  const MV = new THREE.Vector3(); view.mirrorsFrame = () => { tickN++; for (const M of view.mirrors) if (M.on && tickN % M.every === 0) { MV.copy(M.mesh.position).project(camera); if (MV.z < 1 && Math.abs(MV.x) < 1.4 && Math.abs(MV.y) < 1.4) { renderer.info.reset(); unveiled(() => M.draw()); } } };
   view.warm = () => { outline.visible = true; const g = [...geos.values()][0]; if (g?.body) outline.geometry = g.body; renderer.compile(scene, camera); renderer.compile(front, camera); stage.compile(); };
   view.toScreen = (p) => { V3.set(...p).project(camera); return { x: (V3.x + 1) / 2 * view.size[0], y: (1 - V3.y) / 2 * view.size[1], front: V3.z < 1 }; };
   view.rayDir = (x, y) => { V3.set(x / view.size[0] * 2 - 1, 1 - y / view.size[1] * 2, 0.5).unproject(camera).sub(camera.position).normalize(); return [V3.x, V3.y, V3.z]; };

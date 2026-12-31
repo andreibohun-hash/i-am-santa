@@ -2,6 +2,7 @@
 import { THREE } from './three.js';
 import { mPoint, mSplit, mMul } from './glb.js';
 import { qMul } from './math.js';
+import { pieces, SHADE } from './shade.js';
 
 const WRAP = { 33071: 'ClampToEdgeWrapping', 33648: 'MirroredRepeatWrapping', 10497: 'RepeatWrapping' };
 
@@ -9,7 +10,7 @@ const WRAP = { 33071: 'ClampToEdgeWrapping', 33648: 'MirroredRepeatWrapping', 10
 const maskOf = (list) => { if (!list) return null; const set = new Set(list.filter((x) => !x.includes('*'))), re = list.filter((x) => x.includes('*')).map((x) => new RegExp('^' + x.split('*').map((s) => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$')); return (n) => set.has(n) || re.some((r) => r.test(n)); };
 const srcOf = (o) => o.extensions?.EXT_texture_webp?.source ?? o.source;
 export function createModels({ view, light, renderer, theme }) {
-  const packs = new Map(), aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy()), M = { packs };
+  const many = !!renderer.extensions.get('WEBGL_multi_draw'), packs = new Map(), aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy()), M = { packs };
   const bitmap = async (blob) => { try { return await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }); } catch { return await createImageBitmap(blob); } };
   const file = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(`Нет файла ${url} (${r.status})`); return bitmap(await r.blob()); };
   const texOf = (img, color, channel = 0) => { const t = new THREE.Texture(img); t.flipY = false; t.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = aniso; t.channel = channel; t.needsUpdate = true; return t; };
@@ -74,7 +75,7 @@ export function createModels({ view, light, renderer, theme }) {
     if (P.statics.some((n) => n.name.split('_')[1] === 'ext') && !list.some((r) => r.id === 'ext')) list.push({ id: 'ext', at: [mid[0], P.min[1] + 1.6, P.max[2] + 4.5] }); light.setRooms(list, pl); await rest?.();
     const roomOf = (n) => { const id = n.extras.room ?? n.name.split('_')[1]; if (pl.rooms.has(id)) return pl.rooms.get(id); const a = glb.json.accessors[glb.json.meshes[n.mesh].primitives[0].attributes.POSITION], c = a.min?.map((v, k) => (v + a.max[k]) / 2) ?? [0, 0, 0]; return light.roomAt(mPoint(n.w, c), pl); };
     if (json.sun?.mask) light.setSun(json.sun, texOf(await file(url + json.sun.mask.file), false), pl); else light.setSun(null, null, pl);
-    for (const n of P.statics) { if (n.mesh === null) continue; await rest?.(); const room = roomOf(n); for (const prim of glb.mesh(n.mesh).prims) { const far = n.name.startsWith('far_'), lm = !far && prim.at.TEXCOORD_1 ? lmOf(n) : null, mat = M.material(glb, prim.mat, far ? 'far' : 'static', { lm, colors: !!prim.at.COLOR_0, room: far ? null : room, layer: n.extras.layer ?? null }), e = new THREE.Mesh(M.geometry(pack, prim, null), mat); e.name = n.name; e.userData.room = room; e.userData.far = far; e.matrixAutoUpdate = false; e.matrix.fromArray(n.w); e.matrixWorldNeedsUpdate = true; e.receiveShadow = !far; if (mat.transparent) e.renderOrder = 6; if (far && /sky/.test(n.name + mat.name)) { e.renderOrder = 5; e.frustumCulled = false; mat.depthWrite = false; mat.side = THREE.DoubleSide; } root.add(e); } }
+    for (const n of P.statics) { if (n.mesh === null) continue; await rest?.(); const room = roomOf(n); for (const prim of glb.mesh(n.mesh).prims) { const far = n.name.startsWith('far_'), lm = !far && prim.at.TEXCOORD_1 ? lmOf(n) : null, mat = M.material(glb, prim.mat, far ? 'far' : 'static', { lm, colors: !!prim.at.COLOR_0, room: far ? null : room, layer: n.extras.layer ?? null }), geo = M.geometry(pack, prim, null), e = !mat.transparent && prim.idx.length / 3 > SHADE.HEAVY && many && pieces(geo, mat) || new THREE.Mesh(geo, mat); if (e.isBatchedMesh) e.userData.whole = geo; e.name = n.name; e.userData.room = room; e.userData.far = far; e.matrixAutoUpdate = false; e.matrix.fromArray(n.w); e.matrixWorldNeedsUpdate = true; e.receiveShadow = !far; if (mat.transparent) e.renderOrder = 6; if (far && /sky/.test(n.name + mat.name)) { e.renderOrder = 5; e.frustumCulled = false; mat.depthWrite = false; mat.side = THREE.DoubleSide; } root.add(e); } }
     P.root = root; P.maps = maps; P.far = pack.far; P.glows = pack.glows ?? []; P.pack = pack; root.visible = false; view.scene.add(root); root.updateMatrixWorld(true);
     if (P.probes.length) { const lo = [0, 1, 2].map((k) => Math.max(P.min[k], Math.min(...P.probes.map((p) => p.at[k])) - 0.8)), hi = [0, 1, 2].map((k) => Math.min(P.max[k], Math.max(...P.probes.map((p) => p.at[k])) + 0.8)); const o = { min: lo, max: hi, see, place: pl }; if (rest) await light.setProbesSlow(P.probes, o, rest); else light.setProbes(P.probes, o); }
     return P;

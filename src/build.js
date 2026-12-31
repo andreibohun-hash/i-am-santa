@@ -28,7 +28,7 @@ keep(AMBIENT, (a) => !Array.isArray(a.where) || a.where.some((z) => HERE.has(z))
 
 /* Задания этой сборки по порядку: id → глава и правки. */
 const PLAN = {
-  stuck: 1, statue: 1, first: 1, crunch: 1, stockings: 1, couch: 1, train: 1, milk: 1, globe: 1, letters: 1, ninja: 1, traps: 1, cookies: 1,
+  stuck: 1, first: 1, statue: 1, crunch: 1, stockings: 1, couch: 1, train: 1, milk: 1, globe: 1, letters: 1, ninja: 1, traps: 1, cookies: 1,
   'gift-greg': 2, heirlooms: 2, disguise: 2, medium: 2, hush: 2, 'gift-dog': 5, clocks: 5, dump: 5, hoho: 5,
 };
 const by = new Map(TASKS.map((t) => [t.id, t])); TASKS.splice(0, TASKS.length, ...Object.entries(PLAN).map(([id, ch]) => { const t = by.get(id); return { ...t, ch, requires: (t.requires ?? []).filter((r) => PLAN[r]) }; }));

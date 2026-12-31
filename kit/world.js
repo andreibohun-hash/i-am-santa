@@ -300,8 +300,8 @@ export function createWorld({ RAPIER, bus, player: pl = {}, pal = null }) {
   W.sees = sees;
   /** Луч между точками: { clear, by, pos }. by — что закрыло: { kind, id, tag }. ignore — id, которые считать прозрачными; glass: true — сквозь стекло видно. */
   W.ray = (a, b, { ignore = [], player = false, onlyStatic = false, glass = false, normal = false } = {}) => {
-    const v = sub(b, a), d = len(v); if (d < 1e-4) return { clear: true, by: null, pos: [...b] };
-    const h = R[normal ? 'castRayAndGetNormal' : 'castRay'](new Ray(V(a), V(mul(v, 1 / d))), d, true, undefined, onlyStatic ? GR.see : glass ? GR.see | (31 & ~G.STATIC) : grp(0xffff, 63), player ? undefined : P.col, undefined, (c) => { const o = byCol.get(c.handle), x = o?.prop ?? o?.npc ?? o?.static; return !(x && ignore.includes(x.id)); });
+    const v = sub(b, a), d = len(v), skip = ignore instanceof Set ? (id) => ignore.has(id) : (id) => ignore.includes(id); if (d < 1e-4) return { clear: true, by: null, pos: [...b] };
+    const h = R[normal ? 'castRayAndGetNormal' : 'castRay'](new Ray(V(a), V(mul(v, 1 / d))), d, true, undefined, onlyStatic ? GR.see : glass ? GR.see | (31 & ~G.STATIC) : grp(0xffff, 63), player ? undefined : P.col, undefined, (c) => { const o = byCol.get(c.handle), x = o?.prop ?? o?.npc ?? o?.static; return !(x && skip(x.id)); });
     if (!h || h.timeOfImpact > d - 0.01) return { clear: true, by: null, pos: [...b] };
     const o = byCol.get(h.collider.handle), x = o?.prop ?? o?.npc ?? o?.static ?? o?.player;
     return { clear: false, by: x ? { kind: x.kind, id: x.id, tag: x.tag } : null, pos: mad(a, mul(v, 1 / d), h.timeOfImpact), ...(normal && { n: A(h.normal) }) };

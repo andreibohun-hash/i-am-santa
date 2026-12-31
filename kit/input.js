@@ -1,30 +1,22 @@
 /* kit/input.js — пальцы, мышь, клавиатура. Джойстик появляется под большим пальцем слева внизу, камера — свайп в любом другом месте,
-   тап по предмету берёт его. Поворот идёт прямо из события, без сглаживания и инерции. */
+   тап по предмету берёт его. Поворот идёт прямо из события и попадает в ближайший же кадр; числа и расчёт — swipe.js. */
 import { DEG, clamp } from './math.js';
 import { ICONS } from './hud.js';
+import { TOUCH, createSwipe, stickAt } from './swipe.js';
 
-export const TOUCH = {
-  SLOP: 10,             // px: дальше — уже не тап
-  TAP_MS: 380,          // мс: дольше — уже не тап; берём меньшее из времени касания и времени обработки: просевший кадр тап не съедает
-  STICK: 46,            // px: полный ход джойстика
-  DEAD: 0.12,           // мёртвая зона
-  LOOK: 0.0056,         // рад на px свайпа
-  LOOK_Y: 0.85,         // вертикаль чуть спокойнее
-  MOUSE: 0.0023,        // рад на px мыши в захвате
-  PITCH: 82,            // градусов вверх и вниз
-  ZONE: [0.42, 0.78],      // доля ширины слева и высоты снизу, где рождается джойстик
-};
+export { TOUCH };
 const KEYS = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
 const KEYFOR = { turn: ['KeyT'], grab: ['KeyE'], throw: ['KeyF'], hit: ['KeyQ'], jump: ['Space'], use: ['KeyR'] };
 const WORD = { turn: 'Turn', grab: 'Grab', throw: 'Throw', hit: 'Hit', jump: 'Jump', use: 'Use', drop: 'Put', wear: 'Wear', sack: 'Sack' };
 
 export function createInput({ root, canvas, screen, hud, W, view, act, onFirst, sens = 1, labels = true, t }) {
-  const P = W.player, ptr = new Map(), held = new Set(), btns = new Map(), I = { btns, sens, enabled: true }; let stick = null;
+  const P = W.player, ptr = new Map(), held = new Set(), btns = new Map(), I = { btns, sens, user: 1, enabled: true }, swipe = createSwipe(); let stick = null, looker = null;
   const base = hud.el('stick'), pad = hud.el('btns'); hud.root.append(base, pad);
   const loc = screen.at;
-  const turn = (dx, dy, k) => { if (!P.enabled && !I.lookAlways) return; const zoom = view.fov ? view.fov / 70 : 1; P.yaw -= dx * k * I.sens * zoom; P.pitch = clamp(P.pitch - dy * k * TOUCH.LOOK_Y * I.sens * zoom, -TOUCH.PITCH * DEG, TOUCH.PITCH * DEG); };
+  // sens — множитель игры (под лучом можно спокойнее), user — ползунок в меню; приближение видоискателя замедляет взгляд во столько же раз
+  const turn = (yaw, pitch) => { if (!P.enabled && !I.lookAlways) return; const k = I.sens * I.user * (view.fov ? view.fov / view.fovBase : 1); P.yaw -= yaw * k; P.pitch = clamp(P.pitch - pitch * k, -TOUCH.PITCH * DEG, TOUCH.PITCH * DEG); };
   const first = (() => { let done = false; return () => { onFirst(!done); done = true; }; })();
-  function setStick(x, y) { const l = Math.hypot(x, y), k = l > TOUCH.STICK ? TOUCH.STICK / l : 1; base.style.setProperty('--x', x * k + 'px'); base.style.setProperty('--y', y * k + 'px'); const m = clamp((l * k / TOUCH.STICK - TOUCH.DEAD) / (1 - TOUCH.DEAD)); P.move = l > 1 ? [x / l * m, -y / l * m] : [0, 0]; }
+  function setStick(p, x, y) { const q = stickAt(p.bx, p.by, x, y); if (q.x !== p.bx || q.y !== p.by) { p.bx = q.x; p.by = q.y; base.style.left = q.x + 'px'; base.style.top = q.y + 'px'; } base.style.setProperty('--x', q.kx + 'px'); base.style.setProperty('--y', q.ky + 'px'); P.move = q.move; }
   const rest = () => { stick = null; base.classList.remove('on'); P.move = [0, 0]; };
 
   canvas.addEventListener('pointerdown', (e) => {
@@ -33,16 +25,17 @@ export function createInput({ root, canvas, screen, hud, W, view, act, onFirst, 
     const [x, y] = loc(e), z = TOUCH.ZONE, mine = !stick && e.pointerType !== 'mouse' && x < view.size[0] * z[0] && y > view.size[1] * (1 - z[1]);
     const p = { id: e.pointerId, x, y, x0: x, y0: y, at: performance.now(), stamp: e.timeStamp, far: false, stick: mine, mouse: e.pointerType === 'mouse' }; ptr.set(e.pointerId, p);
     if (!stick && I.enabled) { const o = act.hold(x, y); if (o) { p.hold = o; p.stick = false; act.holdStart(o); return; } }
-    if (mine) { stick = p; base.style.left = x + 'px'; base.style.top = y + 'px'; base.classList.add('on'); setStick(0, 0); }
+    if (mine) { stick = p; p.bx = x; p.by = y; base.style.left = x + 'px'; base.style.top = y + 'px'; base.classList.add('on'); setStick(p, x, y); } else if (!looker) { looker = p; swipe.start(e.timeStamp); }
   });
   canvas.addEventListener('pointermove', (e) => {
-    if (document.pointerLockElement === canvas) { turn(e.movementX, e.movementY, TOUCH.MOUSE); return; }
-    const p = ptr.get(e.pointerId); if (!p || p.hold) return;
-    { const [x, y] = loc(e); if (!p.far && Math.hypot(x - p.x0, y - p.y0) > TOUCH.SLOP) p.far = true; if (p.stick) setStick(x - p.x0, y - p.y0); else turn(x - p.x, y - p.y, TOUCH.LOOK); p.x = x; p.y = y; }
+    if (document.pointerLockElement === canvas) { turn(e.movementX * TOUCH.MOUSE, e.movementY * TOUCH.MOUSE * TOUCH.LOOK_Y); return; }
+    const p = ptr.get(e.pointerId); if (!p) return; const [x, y] = loc(e), gone = Math.hypot(x - p.x0, y - p.y0);
+    if (p.hold) { if (gone < TOUCH.SLOP * 3 || e.timeStamp - p.stamp > TOUCH.HOLD_MS) return; p.hold = null; act.holdEnd(); looker = p; swipe.start(e.timeStamp); }      // начал свайп с крана или двери — это всё-таки свайп
+    if (gone > TOUCH.SLOP) p.far = true; if (p.stick) setStick(p, x, y); else { if (!looker) { looker = p; swipe.start(e.timeStamp); } if (p === looker) turn(...swipe.move(x - p.x, y - p.y, e.timeStamp)); } p.x = x; p.y = y;      // взгляд ведёт один палец: второй, нажавший куда-то по ходу, его не перехватит
   });
   const up = (e, ok) => {
     if (document.pointerLockElement === canvas && !ptr.has(e.pointerId)) { press('grab', false, 'mouse'); press('throw', false, 'mouse'); return; }
-    const p = ptr.get(e.pointerId); if (!p) return; ptr.delete(e.pointerId); if (p.hold) { act.holdEnd(); return; } if (p.stick) rest();
+    const p = ptr.get(e.pointerId); if (!p) return; ptr.delete(e.pointerId); if (p.hold) { act.holdEnd(); return; } if (p.stick) rest(); if (p === looker) { looker = null; if (ok && p.far) swipe.end(e.timeStamp); else swipe.stop(); }
     if (ok && !p.far && Math.min(e.timeStamp - p.stamp, performance.now() - p.at) < TOUCH.TAP_MS && I.enabled) { act.tap(p.x, p.y); if (p.mouse && I.lock !== false) try { canvas.requestPointerLock()?.catch?.(() => {}); } catch { /* захват запрещён */ } }
   };
   canvas.addEventListener('pointerup', (e) => up(e, true)); canvas.addEventListener('pointercancel', (e) => up(e, false)); canvas.addEventListener('lostpointercapture', (e) => up(e, false));
@@ -58,7 +51,7 @@ export function createInput({ root, canvas, screen, hud, W, view, act, onFirst, 
   }
   I.press = press;
   /** Отпустить всё: pointercancel, потеря фокуса, пауза, открытая карточка. */
-  I.releaseAll = () => { for (const k of [...held]) { const m = /^(.*)(touch|key|mouse|code)$/.exec(k); press(m[1], false, m[2]); } for (const p of ptr.values()) { if (p.stick) rest(); if (p.hold) act.holdEnd(); } ptr.clear(); keys.clear(); P.move = [0, 0]; };
+  I.releaseAll = () => { for (const k of [...held]) { const m = /^(.*)(touch|key|mouse|code)$/.exec(k); press(m[1], false, m[2]); } for (const p of ptr.values()) { if (p.stick) rest(); if (p.hold) act.holdEnd(); } ptr.clear(); looker = null; swipe.stop(); keys.clear(); P.move = [0, 0]; };
   let area = null;
   /** Где лежат кнопки: левый и верхний край в долях полуэкрана (−1…1, y вверх). Рукам — чтобы предмет не прятался под кнопками. null — кнопок нет. */
   I.area = () => { if (area) return area.none ? null : area; let l = Infinity, u = Infinity; for (const b of btns.values()) { const q = screen.rect(b.e); if (!q.width) continue; l = Math.min(l, q.x); u = Math.min(u, q.y); } area = l === Infinity ? { none: true } : { x: l / screen.W * 2 - 1, y: 1 - u / screen.H * 2 }; return I.area(); };
@@ -78,6 +71,8 @@ export function createInput({ root, canvas, screen, hud, W, view, act, onFirst, 
   addEventListener('keydown', (e) => { if (e.repeat || e.metaKey || e.ctrlKey) return; first(); if (e.code === 'Escape') { act.menu(); return; } if (e.code === 'KeyM') { act.mute(); return; } if (hud.opened) return; if (KEYS[e.code]) { keys.add(e.code); if (!stick) walk(); e.preventDefault(); return; } const id = idOf(e.code); if (id) { press(id, true, 'key'); e.preventDefault(); } });
   addEventListener('keyup', (e) => { if (keys.delete(e.code)) { if (!stick) walk(); return; } const id = idOf(e.code); if (id) press(id, false, 'key'); });
   addEventListener('blur', () => I.releaseAll());
+  /** Перед самой картинкой: доводка взгляда после отпускания. */
+  I.look = () => { const d = swipe.frame(performance.now()); if (d) turn(...d); };
   I.frame = () => { for (const b of btns.values()) if (b.cool) { const k = clamp((b.coolTo - W.t) / (b.coolTo - b.coolFrom)); b.e.style.setProperty('--cd', k * 100 + '%'); if (k <= 0) b.cool = false; } };
   return I;
 }

@@ -5,7 +5,7 @@ const { abs, sin, min, max, PI, floor } = Math;
 const clamp = (v, a = 0, b = 1) => max(a, min(b, v));
 
 export const TUNE = {
-  chimney: { w: [4, 3.2, 2.5], out: [0.35, 0.8, 1.05], push: 1.05, drag: 0.35 },   // частота раскачки, на каком отклонении вылетаешь, сила толчка
+  chimney: { need: [3, 4, 4], on: 0.35, off: 0.2, gap: 0.12, push: 0.26, k: 190, c: 17 },   // качков до вылета по размеру живота; порог стика и отпускания; самый частый качок, с; толчок, с; пружина
   train: { lap: 15, points: [0.2, 0.45, 0.7], dead: 4 },                         // круг, с; где стрелки; сколько стоит в тупике, с
   bike: { steps: 6, trick: 3 },                                                  // шаг с перевёрнутой картинкой (с нуля)
   wrap: { sides: 4, sweep: 1.1, from: 0.6, to: 0.9 },                            // натяжение скотча: зелёная зона
@@ -19,16 +19,18 @@ export const TUNE = {
 };
 
 export const GAMES = {
-  /** Раскачка: стик −1…1. Просто держать мало — нужно попадать в такт. */
+  /** Раскачка: каждый толчок стика — качок, в любом ритме. Набрал нужное число — вылетел. Держать стик на месте мало. */
   chimney(rnd, { size = 1 } = {}) {
-    const T = TUNE.chimney, w = T.w[size], out = T.out[size];
-    const g = { done: false, win: false, x: 0.02 * (rnd() > 0.5 ? 1 : -1), v: 0, u: 0, last: null, out, score: 0,
+    const T = TUNE.chimney, need = T.need[size];
+    const g = { done: false, win: false, x: 0, v: 0, u: 0, last: null, out: 1, score: 0, n: 0, need, side: 0, at: -9, free: true,
       input(k, v) { if (k === 'stick') g.u = clamp(v, -1, 1); },
       tick(now) {
         if (g.last === null) { g.last = now; return; }
-        let dt = min(0.2, now - g.last); g.last = now; g.t0 ??= now;
-        while (dt > 0 && !g.done) { const h = min(dt, 1 / 60); g.v += (-w * w * g.x - T.drag * g.v + T.push * g.u) * h; if (now - g.t0 > 10 && g.u) g.v += (g.v < 0 ? -0.9 : 0.9) * h; g.x += g.v * h; dt -= h; if (abs(g.x) > g.out) g.done = g.win = true; }
-        g.out = out * max(0.45, 1 - max(0, now - g.t0 - 8) * 0.05); g.score = abs(g.x) / g.out;      // не попадаешь в такт — кирпичи понемногу сдаются, и помогает любой нажим
+        let dt = min(0.2, now - g.last); g.last = now; if (abs(g.u) < T.off) g.free = true;
+        const s = g.u > 0 ? 1 : -1; if (abs(g.u) > T.on && (s !== g.side || g.free) && now - g.at > T.gap) { g.side = s; g.free = false; g.n++; g.at = now; g.score = g.n / need; }
+        const amp = min(1, 0.35 + 0.65 * g.n / need) * g.side, to = now - g.at < T.push ? amp : amp * 0.25;
+        while (dt > 0) { const h = min(dt, 1 / 120); g.v += ((to - g.x) * T.k - g.v * T.c) * h; g.x += g.v * h; dt -= h; }
+        if (g.n >= need && now - g.at > T.push * 0.8) g.done = g.win = true;
       } };
     return g;
   },

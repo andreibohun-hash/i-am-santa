@@ -16,6 +16,8 @@ import { createTutorial } from './tutor.js';
 import { createLive, placeLive } from './live.js';
 import { createScreen } from './hud.js';
 import { createGoals } from './goal.js';
+import { createWay } from './way.js';
+import { createFirst } from './first.js';
 
 const q = new URLSearchParams(location.search), css = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: new URL('./santa.css', import.meta.url).href });
 const BELLY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="13" r="7.500" fill="currentColor" fill-opacity=".22"/><path d="M3.700 14.500h14.600"/><rect x="8.700" y="12.200" width="4.600" height="4.600" rx="1"/><path d="M19.500 7.500 22 5M20.500 11.500h2.500M18 4.500V2"/></svg>';
@@ -27,7 +29,6 @@ const g = await createGame({
     hud: { ink: '#3a1a16', accent: '#e8b04a', good: '#2f6b46', paper: '#f3e6c8', soft: '#8a6a4f', bad: '#a3121a', round: 6 },
   },
   player: { at: [1.6, 0, 8], yaw: -90, eye: CFG.player.eye, radius: CFG.player.radius[1] - 0.04, speed: CFG.player.run, jump: 0.34, reach: CFG.player.reach, strength: 14, climb: 0.45, arms: 'santa', quickTurn: true },
-  lang: /^ru\b/i.test(navigator.languages?.[0] ?? navigator.language ?? '') ? 'ru' : 'en', sens: 1.7,
   buttons: ['grab', 'throw', { id: 'belly', icon: BELLY, label: 'Belly', key: 'KeyQ', cooldown: 0.9 }, 'jump'],
   text: { ru: { Grab: 'Взять', Throw: 'Бросить', Belly: 'Живот', Jump: 'Прыжок', Put: 'Положить', Use: 'Нажать', Eat: 'Съесть', Pet: 'Погладить' } }, seed: 7, save: { core: {} },
 });
@@ -56,12 +57,7 @@ const core = createCore({ bus: g.bus, seed: 11, save: g.save.data.core ?? {} });
 const [suit, people, dog] = await Promise.all([createSuit({ g, size: core.size() }), createPeople({ g, doors, who: ['mia', 'greg', 'denise', 'jake', 'walt'] }), createDog({ g })]); people.dog = dog;
 const sound = createSound({ g, places: { clock: [10.7, 1.8, 6.4], fridge: [6.5, 1, 0.5], chimney: [0.4, 3, 8], fire: [0.5, 0.3, 8], greg: [3, 1, 10.9], tv: [5.4, 0.9, 11.6] } });
 const freeze = createFreeze({ g, core, people, suit, sound, root });
-const chimney = createChimney({ g, core, suit, root }), bridge = createBridge({ g, core, people, dog, suit, sound, freeze, lamps, chimney }), screen = createScreen({ g, core, bridge }), live = createLive({ g, core, people, dog, suit, sound, lamps }); live.shut = SHUT; const goals = createGoals({ g, core, bridge });
-
-/* Поворот пальцем: разворот — один свайп в 330–380 px, быстрый доворачивает ещё (до ×1,4). Под лучом — вдвое спокойнее: взгляд там цел важнее скорости. */
-{ const last = new Map(); let speed = 0; const drop = (e) => last.delete(e.pointerId);
-  window.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') { g.input.sens = 1.7; return; } const a = last.get(e.pointerId), t = e.timeStamp; if (a) { const dt = Math.max(4, t - a.t), v = Math.hypot(e.clientX - a.x, e.clientY - a.y) / dt; speed += (v - speed) * 0.5; } last.set(e.pointerId, { x: e.clientX, y: e.clientY, t }); g.input.sens = freeze.stare(freeze.who) ? 0.9 : 1.7 * (1 + 0.4 * Math.min(1, Math.max(0, (speed - 0.5) / 2.2))); }, true);
-  window.addEventListener('pointerdown', (e) => { speed = 0; last.set(e.pointerId, { x: e.clientX, y: e.clientY, t: e.timeStamp }); }, true); window.addEventListener('pointerup', drop, true); window.addEventListener('pointercancel', drop, true); }
+const chimney = createChimney({ g, core, suit, root }), bridge = createBridge({ g, core, people, dog, suit, sound, freeze, lamps, chimney }), screen = createScreen({ g, core, bridge }), live = createLive({ g, core, people, dog, suit, sound, lamps }); live.shut = SHUT; const goals = createGoals({ g, core, bridge }), way = createWay({ g }), first = createFirst({ g, core });
 
 // ---------- прицел: мелочь рядом с холодильником и дверью важнее самого холодильника (ОБХОД КИТА) ----------
 const pick0 = W.pick; W.pick = (o, d, opt = {}) => { const a = pick0(o, d, opt); if (!('stick' in opt) || !a?.target) return a; if (a.target.id.startsWith('plate')) { const b = pick0(o, d, { ...opt, ok: (x) => x.tag === 'cookie' && (!opt.ok || opt.ok(x)) }); return b && b.off < 10 && b.dist < a.dist + 0.25 ? b : a; } if (!a.target.fixed || a.target.size < 0.6) return a; const b = pick0(o, d, { ...opt, ok: (x) => !x.fixed && x.grab && (!opt.ok || opt.ok(x)) }); return b && b.off < 8 && b.dist < a.dist + 0.8 ? b : a; };
@@ -79,7 +75,14 @@ function belly(d) {
   if (!g.world.ray(o, [o[0] + d[0] * 0.95, o[1], o[2] + d[2] * 0.95], { onlyStatic: true }).clear) { P.vel[0] = -d[0] * 2.4; P.vel[2] = -d[2] * 2.4; suit.poke(0, 0.3, 0.2, 1.5); g.audio.sfx('boing', { pitch: 0.8 }); g.fx.shake(0.25); core.noise(0.12, P.pos, 'bump'); }
 }
 g.onStep((dt, now) => { suit.step(FEEL); P.slow = core.slow(); live.step(dt, now); });
-g.onFrame((dt, now) => { sound.frame(dt, now); doze(now - (sound.snored ?? 0)); freeze.frame(dt, now); suit.frame(dt, now); dog.frame(dt, now); smoke?.frame(now, g.place?.name === 'roof', g.view.size[1] * g.view.px * 0.9); chimney.frame(dt, now); screen.frame(dt, now); goals.frame(now); });
+g.onFrame((dt, now) => { sound.frame(dt, now); doze(now - (sound.snored ?? 0)); freeze.frame(dt, now); suit.frame(dt, now); dog.frame(dt, now); smoke?.frame(now, g.place?.name === 'roof', g.view.size[1] * g.view.px * 0.9); chimney.frame(dt, now); screen.frame(dt, now); goals.frame(now); guideTo(dt, now); });
+
+/** Метка сейчас: первый подарок → ёлка. */
+function guideTo(dt, now) {
+  const hide = !!core.state.visit || !!core.state.game || g.hud.opened, roof = g.place?.name === 'roof'; if (roof) way.set(chimney.on || chimney.climb ? null : [0.6, 9.95, 8]);
+  else if (!core.isDone('first')) { const p = W.prop('parcel-first'); if (P.held && P.held === p) way.set([5.2, 0.5, 7.2], { ring: { at: [5.6, 0.03, 6.8], r: 1.35, up: true } }); else way.set(p ? W.center(p) : null, { glow: p ? [W.center(p)] : [] }); } else way.set(null);
+  way.frame(dt, now, hide);
+}
 
 // ---------- читы и ссылки ----------
 function scene() {      // сразу «замри»: ты сбоку от ёлки, лестница перед тобой, Мия наверху
@@ -115,4 +118,4 @@ function zoneFloor(x, y, z) { const h = g.world.ray([x, y + 1.2, z], [x, y - 1, 
 g.on('cheat', (e) => { if (e.id === 'skiptutor') { const T = core.state.tutorial; skip(); if (T) { core.goTask('stockings'); P.teleport(...SPOT.living); } } }); g.on('tutor.done', (e) => { if (e.skipped && core.state.tutorial && core.state.game?.id === 'chimney') { skip(); core.goTask('stockings'); P.teleport(...SPOT.living); } });
 
 createTutorial({ g, core, roof: () => chimney.roof || !!chimney.climb });
-core.start({ roof: ON_ROOF }); if (ON_ROOF) onRoof(); await g.start(); Object.assign(g.hook, { core, freeze, people, dog, suit, sound, scene, at, place, chimney, live, screen, bridge, cheats, near, goals });
+core.start({ roof: ON_ROOF }); if (ON_ROOF) onRoof(); await g.start(); Object.assign(g.hook, { core, freeze, people, dog, suit, sound, scene, at, place, chimney, live, screen, bridge, cheats, near, goals, way, first });

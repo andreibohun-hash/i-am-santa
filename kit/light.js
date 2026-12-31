@@ -90,9 +90,10 @@ export function createLight({ renderer, scene, front }) {
   const GLASSY = 'float fr_ = pow(1. - saturate(dot(geometryNormal, geometryViewDir)), 2.5), al_ = clamp(diffuseColor.a + fr_ * .28, 0., 1.); gl_FragColor = vec4(totalDiffuse * al_ + totalSpecular + totalEmissiveRadiance, al_);';
   /** Научить материал свету места. kind: 'dyn' — вещи, руки: пробы и солнце из окна; 'actor' — люди: ещё тень и подсветка лица; 'static' — карта освещения; 'glass' — блики не гаснут вместе с прозрачностью.
       room — запись L.room(id): своё отражение; без неё действует комната, где стоит игрок. */
+  const homes = new WeakMap(); L.homeOf = (m) => homes.get(m) ?? null;      // чья комната у материала
   L.teach = (m, kind = 'dyn', room = null) => {
     if (m.userData.lit) return m; m.userData.lit = kind; const was = m.onBeforeCompile, key = m.customProgramCacheKey?.bind(m), adds = m.userData.adds, na = adds?.tex.length ?? 0, st = kind === 'static', man = kind === 'actor', B = room?.U ?? here;
-    if (room) { room.mats.add(m); m.envMap = room.env ?? dummy(); }
+    if (room) { room.mats.add(m); homes.set(m, room); m.envMap = room.env ?? dummy(); }
     m.onBeforeCompile = (s, r) => {
       was?.call(m, s, r); Object.assign(s.uniforms, U, B); if (na) { adds.tex.forEach((t, i) => { s.uniforms['kAdd' + i] = { value: t }; }); s.uniforms.kAddC = { value: adds.cols }; }
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + VPARS(!!room)).replace('#include <project_vertex>', '#include <project_vertex>' + VMAIN(st));

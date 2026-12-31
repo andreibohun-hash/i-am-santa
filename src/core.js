@@ -95,7 +95,7 @@ export function createCore({ bus, seed = 1, save = {} }) {
     keys: new Set(save.keys || []), world: {}, quiet: new Set(save.quiet || []), dark: false, broken: new Set(), slip: {}, once: new Set(), pushed: new Set(save.pushed || []),
     clues: new Set(save.clues || []), finds: new Set(save.finds || []), gifts: { ...(save.gifts || {}) }, loose: {},
     bells: save.bells || 0, cheer: 0, catalog: new Set(save.catalog || []), owned: new Set(save.owned || SHOP.filter((x) => !x.price).map((x) => x.id)), wear: { ...(save.wear || {}) },
-    visit: null, quietUntil: 0, noisePos: null, lastNoise: -1e9, home: false, pole: false, game: null, chains: [], did: {}, stat: { ok: 0, bust: 0, empty: 0, vanish: 0, dares: 0, freezeSec: 0, bells: 0, warn: Infinity },
+    visit: null, quietUntil: 0, restUntil: 0, snaps: save.snaps || 0, row: 0, ready: !(!(save.done || []).includes('statue')), outs: 0, noisePos: null, lastNoise: -1e9, home: false, pole: false, game: null, chains: [], did: {}, stat: { ok: 0, bust: 0, empty: 0, vanish: 0, dares: 0, freezeSec: 0, bells: 0, warn: Infinity },
     eaten: {}, bustUntil: 0, elves: [], toyWork: 0, nofail: !!save.nofail, chapter: save.chapter || 1, unlockAll: !!save.unlockAll, over: false, tutorial: !(save.done || []).includes('statue'),
   };
   const level = createLevel(levelCurve, save.level || {});
@@ -147,6 +147,7 @@ export function createCore({ bus, seed = 1, save = {} }) {
   function noise(loud, pos = S.pos, why = '') {
     if (loud <= 0 || !pos) return;
     const zone = zoneAt(pos) || S.zone; S.lastNoise = S.now;
+    if (loud >= 0.9 && !S.tutorial && tasks.active().some((t) => TASKS.find((x) => x.id === t.id).type === 'freeze')) S.restUntil = S.now;      // гонг ударил сам, и дело как раз «замри»: ждать нечего
     if (!zone || ZONES[zone].loc !== 'house') return;           // на полюсе шуметь можно
     const cover = (S.world.tv && (zone === 'living' || zone === 'foyer')) || (S.world.dryer && (zone === 'mudroom' || zone === 'kitchen')) ? CFG.noise.tv : 1;
     for (const p of Object.values(people)) {
@@ -178,7 +179,8 @@ export function createCore({ bus, seed = 1, save = {} }) {
   const canCome = (p, zone) => zone && ZONES[zone].loc === 'house' && !['roof', 'groof'].includes(zone) && (zone !== 'treehouse' || p.id === 'mia') && (zone !== 'radio' || p.id === 'walt') && (p.d.outside ? ['front', 'street', 'doug', 'east'].includes(zone) : !['street', 'doug'].includes(zone));
   function startVisit(p, pos, how) {
     const zone = zoneAt(pos); if (!canCome(p, zone)) { p.heard = 0; return false; }
-    S.visit = { lead: p.id, who: [p.id], phase: how === 'meet' ? 'tell' : 'rise', since: S.now, until: S.now + (how === 'meet' ? V.meetWarn : V.rise), born: S.now, how, to: [...pos], beat: 0, beats: p.d.beats, dares: 0, doubt: 0, froze: 0, seen: false, nerve: rnd(), crowdAt: S.now };
+    S.visit = { lead: p.id, who: [p.id], phase: how === 'meet' ? 'tell' : 'rise', since: S.now, until: S.now + (how === 'meet' ? V.meetWarn : V.rise), born: S.now, how, to: [...pos], beat: 0, beats: p.d.beats, dares: 0, doubt: 0, froze: 0, seen: false, crowdAt: S.now, soft: S.row >= 2 };
+    if (S.visit.soft) S.visit.beats = max(1, Math.ceil(p.d.beats / 2));      // попался дважды подряд — третий раз вдвое короче и снисходительнее
     p.job = 'visit'; p.lastUp = S.now; p.heard = 0;
     emit('visit.rise', { who: p.id, zone, how }); emit('do.light', { zone: p.d.home[0], on: true });
     return true;
@@ -207,7 +209,7 @@ export function createCore({ bus, seed = 1, save = {} }) {
   function endVisit(rest = true) {
     const v = S.visit; if (!v) return;
     for (const id of v.who) { const p = people[id]; p.job = null; p.heard = 0; goTo(p, at(...p.d.home), 'home'); }
-    S.visit = null; S.quietUntil = S.now + (rest ? V.rest : 4);
+    S.visit = null; S.quietUntil = S.now + (rest ? V.rest : 4); if (rest) S.restUntil = S.now + V.rest;
     for (const p of Object.values(people)) p.heard = min(p.heard, 20);
     emit('visit.end', {});
   }
@@ -216,6 +218,7 @@ export function createCore({ bus, seed = 1, save = {} }) {
     for (const id of v.who) times = max(times, people[id].seen[v.spot.id] || 0);
     bells = payOf({ style: v.spot.style + (S.now < S.styleUntil ? 1 : 0), times, dares: v.dares, decor: S.decor.length, people: n, size: size(), first });
     if (first) { S.catalog.add(v.spot.id); emit('catalog', { spot: v.spot.id, n: S.catalog.size, of: SPOTS.length }); }
+    S.row = 0; if (S.snaps) { S.snaps--; emit('snap', { n: S.snaps, of: CFG.bust.snaps, why: 'ok' }); }      // поверила — снимок стёрла
     S.stat.ok++; S.stat.freezeSec += S.now - v.beamAt;
     const e = { who: v.who, fresh: first || S.catalog.size === SPOTS.length, zone: S.zone, spot: v.spot.id, posed: v.posed, n, size: size(), dares: v.dares, bells, fit: v.fit };
     for (const id of v.who) {
@@ -237,7 +240,7 @@ export function createCore({ bus, seed = 1, save = {} }) {
     const v = S.visit, id = v.lead, p = people[id], kid = !!p.d.kid;
     v.phase = 'bust'; v.since = S.now; v.until = S.now + (kid ? V.show.mia : V.show.adult); S.bustUntil = v.until; S.stat.bust++;
     for (const q of v.who) people[q].wary = S.now + V.wary;
-    trace('beard hair'); pay(CFG.bust.bells, 'bust'); if (S.game) S.game = null;
+    trace('beard hair'); S.snaps = min(CFG.bust.snaps, S.snaps + 1); S.row++; emit('snap', { n: S.snaps, of: CFG.bust.snaps, why: 'bust' }); if (S.game) S.game = null;
     emit('visit.bust', { who: id, why, kid, spot: v.spot?.id }); emit('do.say', { npc: id, text: p.d.bust });
     if (!kid) emit('do.anim', { npc: id, name: 'vacuum' });
   }
@@ -245,6 +248,7 @@ export function createCore({ bus, seed = 1, save = {} }) {
     const v = S.visit;
     if (!v) {
       if (S.now < S.bustUntil || !S.zone || loc() !== 'house') return;
+      if (!S.ready || S.now < S.restUntil) { for (const p of Object.values(people)) p.heard = min(p.heard, CFG.noise.wake - 6); return; }      // дал осмотреться после трубы и отдышаться после визита: ворочаются, но не встают
       for (const p of Object.values(people)) if (!p.job && p.busy < S.now && zoneAt(p.pos) === S.zone && wanted(p.id)) { p.heard = min(100, p.heard + (V.wanted.same + CFG.noise.decay) * dt); p.heardAt = [...S.pos]; }
       const up = Object.values(people).filter((p) => p.heard >= CFG.noise.wake && (S.now - p.lastUp > (wanted(p.id) ? V.wanted.again : V.again) || p.heard >= 99) && !p.job).sort((a, b) => b.heard - a.heard)[0];
       if (up) { if (!startVisit(up, up.heardAt || S.pos, 'noise')) up.heard = 0; return; }
@@ -270,11 +274,11 @@ export function createCore({ bus, seed = 1, save = {} }) {
           if (!v.anchor) v.anchor = { yaw: S.yaw, lo: 0, hi: 0 };
           const walks = S.v > V.still, A = v.anchor, d = wrap(S.yaw - A.yaw), lo = min(A.lo, d), hi = max(A.hi, d), turns = hi - lo > 2 * V.free; // весь размах взгляда, а не отход от случайной точки
           if (!turns) { A.lo = lo; A.hi = hi; }
-          if (walks) v.doubt += V.moveDoubt * dt * clamp(S.v / 1.2, 0.5, 1.6); else if (turns) v.doubt += V.turnDoubt * dt; else { v.doubt = max(0, v.doubt - V.calmDown * dt); v.froze += dt; }
+          if (walks) v.doubt += V.moveDoubt * dt * clamp(S.v / 1.2, 0.5, 1.6) * (v.soft ? 0.5 : 1); else if (turns) v.doubt += V.turnDoubt * dt * (v.soft ? 0.5 : 1); else { v.doubt = max(0, v.doubt - V.calmDown * dt); v.froze += dt; }
           if (S.tutorial || S.nofail) v.doubt = min(v.doubt, 0.9);
           if (v.doubt >= 1) { busted('moved'); break; }
         }
-        if (S.now >= v.until) { if (v.beat < v.beats) away(); else if (v.nerve < v.fail) busted('place'); else believed(); }
+        if (S.now >= v.until) { if (v.beat < v.beats) away(); else believed(); }
         break; }
       case 'away':
         // исчез, пока отвернулись
@@ -284,7 +288,7 @@ export function createCore({ bus, seed = 1, save = {} }) {
       case 'carry':
         if (v.ride < 3 && S.now - v.since > 1 + v.ride * 2) { emit('visit.ride', { who: v.carry[0], n: v.ride }); emit('do.say', { npc: v.carry[0], text: RIDE[v.carry[0]][v.ride] }); v.ride++; }
         if (S.now >= v.until) { emit('do.teleport', { to: at(v.carry[1], ...v.carry[2]), why: 'carry' }); act('carried', { id: v.carry[1] }); endVisit(); } break;
-      case 'bust': if (S.now >= v.until) { const kid = !!lead.d.kid; if (!kid) { S.soot = CFG.soot.steps; emit('do.teleport', { to: at('living', 1.4, 8), why: 'chimney' }); } else { S.journal++; emit('journal', { n: S.journal, why: 'selfie: only a belly' }); } emit('bust.end', { kid }); endVisit(); } break;
+      case 'bust': if (S.now >= v.until) { const kid = !!lead.d.kid, out = S.snaps >= CFG.bust.snaps; if (kid) { S.journal++; emit('journal', { n: S.journal, why: 'selfie: only a belly' }); } emit('bust.end', { kid, out }); endVisit(); if (out) { S.snaps = 0; S.row = 0; S.outs++; S.soot = CFG.soot.steps; emit('snap', { n: 0, of: CFG.bust.snaps, why: 'out' }); emit('do.teleport', { to: at('living', 1.4, 8), why: 'out' }); } } break;      // третий снимок — вон из дома через трубу; дела и подарки остаются
     }
   }
 
@@ -376,11 +380,13 @@ export function createCore({ bus, seed = 1, save = {} }) {
   /** В руку. Руки одни: что держал — падает к ногам, подарок при этом остаётся на учёте. */
   const take = (id) => { if (S.held && S.held.id !== id) { const old = S.held.id; S.held = null; emit('do.drop', { id: old }); loose({ id: old }); } if (S.loose[id]) S.loose[id].where = 'hand'; inHand(id); };
   function see(id) { if (S.clues.has(id)) return; S.clues.add(id); const c = CLUES.find((x) => x.id === id); emit('clue', { id, who: c.who, text: c.text, sure: guess(c.who, S.clues).sure }); }
+  /** Первый визит в обучении: не раньше, чем игрок осмотрелся и взялся за дело. */
+  const stir = () => { S.ready = true; people.mia.heard = 100; people.mia.heardAt = [...S.pos]; };
   function eat(id) {
     const t = lookup(id); if (!t?.food) return false;
     gain(t.food); if (t.tags.includes('milk')) S.beardUntil = S.now + 30; if (t.tags.includes('pickle')) S.luckyUntil = S.now + CFG.lucky;
     noise(t.tags.includes('milk') ? 0.08 : t.tags.includes('cookie') ? (S.tutorial ? 0.95 : 0.3) : 0.15, S.pos, 'crunch'); trace('crumbs');
-    if (S.tutorial && !S.visit) { people.mia.heard = 100; people.mia.heardAt = [...S.pos]; } // сценарий первой минуты: печенье слышно на весь дом
+    if (S.tutorial && !S.visit) stir(); // сценарий первой минуты: печенье слышно на весь дом
     if (THING[id]) S.eaten[id] = S.now + CFG.belly.again;
     if (S.held?.id === id) S.held = null; act('eat', { id, tag: t.tags }); emit('do.eat', { id }); return true;
   }
@@ -431,7 +437,7 @@ export function createCore({ bus, seed = 1, save = {} }) {
   /* ── вход: события мира ── */
   const under = () => { const v = S.visit; if (v && v.phase === 'look' && S.now >= v.grace) { v.doubt += S.tutorial || S.nofail ? 0 : V.actDoubt; } };
   const busy = () => S.now < S.bustUntil || S.over;
-  bus.on('grab', (e) => { if (e.by === 'core' || busy()) return; under(); take(e.id); act('grab', { id: e.id, tag: lookup(e.id)?.tags || [] }); clueOf(e.id); if (e.id === 'code-note') { S.keys.add('code'); emit('open', { key: 'code' }); } if (e.id === 'jar-cookies-bait' && !S.quiet.has('trap3')) noise(0.5, S.pos, 'bait'); });
+  bus.on('grab', (e) => { if (e.by === 'core' || busy()) return; under(); take(e.id); if (S.tutorial && !S.visit && e.id === 'parcel-first') stir(); act('grab', { id: e.id, tag: lookup(e.id)?.tags || [] }); clueOf(e.id); if (e.id === 'code-note') { S.keys.add('code'); emit('open', { key: 'code' }); } if (e.id === 'jar-cookies-bait' && !S.quiet.has('trap3')) noise(0.5, S.pos, 'bait'); });
   bus.on('drop', (e) => { if (S.held?.id === e.id) S.held = null; loose(e); });
   bus.on('throw', (e) => { if (busy()) return; under(); const t = lookup(e.id); if (S.held?.id === e.id) S.held = null; act('throw', { id: e.id, tag: t?.tags || [] }); loose(e); });
   const loose = (e) => { const t = S.loose[e.id]; if (t && t.where !== 'placed') Object.assign(t, { where: 'world', pos: e.pos || [...S.pos], since: S.now }); };
@@ -547,7 +553,7 @@ export function createCore({ bus, seed = 1, save = {} }) {
     phase: () => S.visit?.phase || null,
     buy(id) { const x = SHOP.find((q) => q.id === id); if (!x || S.owned.has(id) || S.bells < x.price) return false; S.bells -= x.price; S.owned.add(id); emit('buy', { id }); return true; },
     /** Чит «перейти к заданию»: всё до него — сделано. */
-    goTask(id) { const i = TASKS.findIndex((t) => t.id === id); if (i < 0) return false; const need = new Set(TASKS.slice(0, i).map((t) => t.id)); S.tutorial = !need.has('statue'); for (const k of ['pole', 'ring', 'iron', 'code', 'opener']) if (i > TASKS.findIndex((t) => t.id === ({ pole: 'gift-mia', ring: 'keys', iron: 'walt', code: 'iron', opener: 'valet' })[k])) S.keys.add(k); makeTasks([...need]); tasks.start(); emit('tasks.reset', { id }); return true; },
-    save: () => ({ v: 1, done: tasks.done(), belly: S.belly, bells: S.bells, level: level.save(), keys: [...S.keys], clues: [...S.clues], finds: [...S.finds], gifts: S.gifts, catalog: [...S.catalog], decor: S.decor, journal: S.journal, traps: [...S.traps], quiet: [...S.quiet], pushed: [...S.pushed], owned: [...S.owned], wear: S.wear, chapter: S.chapter, past: pastLeft(), turns: Object.fromEntries(Object.values(people).map((p) => [p.id, p.turns])), seen: Object.fromEntries(Object.values(people).map((p) => [p.id, p.seen])) }),
+    goTask(id) { const i = TASKS.findIndex((t) => t.id === id); if (i < 0) return false; const need = new Set(TASKS.slice(0, i).map((t) => t.id)); S.tutorial = !need.has('statue'); S.ready = !S.tutorial; for (const k of ['pole', 'ring', 'iron', 'code', 'opener']) if (i > TASKS.findIndex((t) => t.id === ({ pole: 'gift-mia', ring: 'keys', iron: 'walt', code: 'iron', opener: 'valet' })[k])) S.keys.add(k); makeTasks([...need]); tasks.start(); emit('tasks.reset', { id }); return true; },
+    save: () => ({ v: 1, done: tasks.done(), snaps: S.snaps, belly: S.belly, bells: S.bells, level: level.save(), keys: [...S.keys], clues: [...S.clues], finds: [...S.finds], gifts: S.gifts, catalog: [...S.catalog], decor: S.decor, journal: S.journal, traps: [...S.traps], quiet: [...S.quiet], pushed: [...S.pushed], owned: [...S.owned], wear: S.wear, chapter: S.chapter, past: pastLeft(), turns: Object.fromEntries(Object.values(people).map((p) => [p.id, p.turns])), seen: Object.fromEntries(Object.values(people).map((p) => [p.id, p.seen])) }),
   };
 }

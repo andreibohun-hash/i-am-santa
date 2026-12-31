@@ -35,7 +35,7 @@ export function buildPlace(W, data, opt = {}) {
       const o = table('solids', name, n), M = modelOf(glb, n); if (!M) continue; const p = M.body.pos, uniq = new Set(); for (let i = 0; i < p.length && uniq.size < 9; i += 3) uniq.add([p[i], p[i + 1], p[i + 2]].map((v) => Math.round(v * 500)).join());
       const { c, h } = M.box, corner = uniq.size === 8 && [...uniq].every((s) => s.split(',').every((v, k) => Math.abs(Math.abs(v / 500 - c[k]) - h[k]) < 0.006));
       const shape = o.shape === 'mesh' ? { t: 'mesh', pts: new Float32Array(p), idx: joinIdx(M) } : corner || o.shape === 'box' ? { t: 'box', c, h } : { t: 'hull', c, h, pts: new Float32Array(p) };
-      P.shells.push(W.solid({ id: name, tag: tagOf(name), mat: guess(name) ?? 'wood', ...o, at: M.pose.pos, q: M.pose.q }, shape)); for (let i = 0; i < p.length; i += 3) { const v = qRot(M.pose.q, [p[i], p[i + 1], p[i + 2]]); grow([v[0] + M.pose.pos[0], v[1] + M.pose.pos[1], v[2] + M.pose.pos[2]]); }
+      P.shells.push(W.solid({ id: name, tag: tagOf(name), mat: guess(name) ?? 'wood', ...o, at: M.pose.pos, q: M.pose.q }, shape)); const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let i = 0; i < p.length; i += 3) { const v = qRot(M.pose.q, [p[i], p[i + 1], p[i + 2]]); v.forEach((x, k) => { lo[k] = Math.min(lo[k], x); hi[k] = Math.max(hi[k], x); }); grow([v[0] + M.pose.pos[0], v[1] + M.pose.pos[1], v[2] + M.pose.pos[2]]); } Object.assign(P.shells.at(-1), { span: hi.map((v, k) => v - lo[k]), top: hi[1] });
       continue;
     }
     if (kind === 'spot') { const { t, q } = mSplit(n.w), f = qRot(q, [0, 0, 1]); P.spots[name] = { id: name, at: t, pos: t, yaw: Math.round(Math.atan2(f[0], f[2]) / DEG), on: up(n) && own(up(n)) ? id(up(n)) : null, ...n.extras }; continue; }
