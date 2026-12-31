@@ -1,0 +1,90 @@
+/* kit/ui.css — экран поверх мира. Всё, что игра красит под себя, — переменные: их задаёт theme.hud. */
+@font-face { font-family: KitFont; src: url(../vendor/nunito-latin.woff2) format('woff2'); font-weight: 200 1000; font-display: block; unicode-range: U+0000-02FF, U+2000-206F, U+20A0-20CF, U+2190-21FF; }
+@font-face { font-family: KitFont; src: url(../vendor/nunito-cyr.woff2) format('woff2'); font-weight: 200 1000; font-display: block; unicode-range: U+0400-052F, U+2116; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #15121f; overscroll-behavior: none; }
+#iam { --paper: #fffdf7; --ink: #2b2350; --soft: #7b7398; --accent: #ffc93c; --good: #2fbf86; --bad: #ff5d7d; --round: 16px; --font: KitFont; --tilt: -0.6deg; --edge: 3px;
+  position: fixed; left: 0; top: 0; transform-origin: 0 0; overflow: hidden; --st: env(safe-area-inset-top); --sr: env(safe-area-inset-right); --sb: env(safe-area-inset-bottom); --sl: env(safe-area-inset-left); background: #15121f; color: var(--ink); font-family: var(--font), KitFont, sans-serif; font-weight: 800; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
+/* кадр повёрнут: верх телефона стал левым краем */
+#iam.rot { --st: env(safe-area-inset-right); --sr: env(safe-area-inset-bottom); --sb: env(safe-area-inset-left); --sl: env(safe-area-inset-top); }
+#iam canvas.world { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+#iam .hud { position: absolute; inset: 0; pointer-events: none; --l: max(12px, var(--sl)); --r: max(12px, var(--sr)); --t: max(12px, var(--st)); --b: max(16px, var(--sb)); }
+#iam .hud > * { position: absolute; }
+#iam .iam-flash { position: absolute; inset: 0; opacity: 0; pointer-events: none; z-index: 3; }
+#iam button { font: inherit; color: inherit; border: 0; background: none; padding: 0; touch-action: none; cursor: pointer; }
+
+/* точка прицела */
+#iam .dot { left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px #0004; transition: transform .09s; }
+#iam .dot.on { transform: scale(1.7); background: var(--accent); }
+#iam .dot.off { display: none; }
+
+/* задания */
+#iam .tasks { left: var(--l); top: var(--t); width: 236px; display: flex; flex-direction: column; gap: 6px; pointer-events: auto; }
+#iam .task { display: grid; grid-template-columns: 1fr auto; background: var(--paper); border-radius: var(--round); box-shadow: 0 var(--edge) 0 #0003; overflow: hidden; transform: rotate(var(--tilt)); }
+#iam .task .in { padding: 7px 10px 8px 12px; min-width: 0; }
+#iam .task b { display: block; font-size: 15px; font-weight: 900; line-height: 1.15; }
+#iam .task span { display: block; font-size: 12.5px; font-weight: 700; line-height: 1.2; color: var(--soft); margin-top: 2px; }
+#iam .task .win { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 42px; padding: 0 8px; background: var(--good); color: #fff; font-size: 16px; font-weight: 900; }
+#iam .task .win i { font-style: normal; font-size: 12px; opacity: .92; font-weight: 900; }
+#iam .task .bar { grid-column: 1 / -1; height: 5px; background: #0001; } #iam .task .bar u { display: block; height: 100%; background: var(--good); transition: width .25s; }
+#iam .task.done { animation: iam-done .9s both; } #iam .task.fresh { animation: iam-in .35s; } #iam .task.bump { animation: iam-bump .28s; }
+#iam .tasks:not(.open) .task:nth-child(n+2):not(.done) { display: none; }
+#iam .more { align-self: flex-start; margin-left: 10px; font-size: 12px; font-weight: 900; color: #fff; text-shadow: 0 1px 3px #0008; padding: 2px 6px; }
+@keyframes iam-done { 0% { transform: scale(1) } 18% { transform: scale(1.08) rotate(1deg); background: var(--good) } 70% { transform: scale(1); background: var(--good); opacity: 1 } 100% { transform: translateX(-115%); opacity: .4 } }
+@keyframes iam-in { from { transform: translateX(-60%) } to { transform: rotate(var(--tilt)) } } @keyframes iam-bump { 40% { transform: scale(1.07) } }
+
+/* правый верх: валюта, меню, уровень */
+#iam .top { right: var(--r); top: var(--t); display: flex; flex-direction: column; align-items: flex-end; gap: 7px; }
+#iam .row { display: flex; gap: 7px; align-items: center; }
+#iam .chip { background: var(--paper); border-radius: 99px; height: 34px; padding: 0 13px 0 9px; display: flex; align-items: center; gap: 6px; font-size: 18px; font-weight: 900; box-shadow: 0 var(--edge) 0 #0003; }
+#iam .chip.bump { animation: iam-bump .28s; } #iam .chip .ic { font-size: 18px; line-height: 1; }
+#iam .menu-b { pointer-events: auto; width: 40px; height: 40px; border-radius: 13px; background: var(--paper); box-shadow: 0 var(--edge) 0 #0003; display: grid; place-items: center; } #iam .menu-b svg { width: 22px; }
+#iam .level { width: 122px; background: var(--paper); border-radius: 99px; padding: 3px 4px 3px 11px; display: flex; gap: 7px; align-items: center; font-size: 12px; font-weight: 900; box-shadow: 0 var(--edge) 0 #0003; white-space: nowrap; }
+#iam .level .line, #iam .meter .line { flex: 1; height: 11px; border-radius: 99px; background: #0002; overflow: hidden; } #iam .level u, #iam .meter u { display: block; height: 100%; border-radius: 99px; background: var(--accent); transition: width .25s; }
+#iam .meters { left: 50%; top: var(--t); transform: translateX(-50%); display: flex; flex-direction: column; gap: 5px; align-items: center; }
+#iam .meter { width: 176px; background: var(--ink); color: #fff; border-radius: 99px; padding: 4px 6px 4px 12px; display: flex; gap: 8px; align-items: center; font-size: 12px; font-weight: 900; box-shadow: 0 var(--edge) 0 #0003; } #iam .meter .line { background: #fff3; } #iam .meter.bump { animation: iam-bump .25s; } #iam .meter em { font-style: normal; opacity: .85; }
+
+/* управление */
+#iam .stick { width: 112px; height: 112px; margin: -56px; border-radius: 50%; background: #fff2; box-shadow: inset 0 0 0 3px #fff5; display: none; } #iam .stick.on { display: block; } #iam .stick::after { content: ''; position: absolute; left: 50%; top: 50%; width: 50px; height: 50px; margin: -25px; border-radius: 50%; background: #fffc; transform: translate(var(--x, 0), var(--y, 0)); }
+#iam .stick.rest { display: block; opacity: .55; }
+#iam .btns { right: var(--r); bottom: var(--b); width: 0; height: 0; }
+#iam .btn { position: absolute; pointer-events: auto; width: var(--w); height: var(--w); border-radius: 50%; background: color-mix(in srgb, var(--ink) 62%, transparent); color: #fff; display: grid; place-items: center; box-shadow: inset 0 0 0 2.5px #fff6; transition: transform .07s, opacity .15s, background .12s; }
+#iam .btn svg { width: 56%; height: 56%; } #iam .btn .em { font-size: calc(var(--w) * .42); line-height: 1; }
+#iam .btn.main { background: var(--accent); color: var(--ink); box-shadow: inset 0 0 0 3px #fff9, 0 4px 0 #0003; } #iam .btn.dim { opacity: .42; } #iam .btn.down { transform: scale(.88); background: #fff; color: var(--ink); }
+#iam .btn small { position: absolute; bottom: -15px; left: 50%; transform: translateX(-50%); font-size: 11px; font-weight: 900; color: #fff; text-shadow: 0 1px 3px #000a; white-space: nowrap; } #iam .btn .cd { position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(#000a var(--cd, 0%), transparent 0); }
+
+/* облачка, маркеры, сообщения */
+#iam .bubble { left: 0; top: 0; max-width: 210px; background: #fff; color: var(--ink); padding: 8px 13px 9px; border-radius: 17px; font-size: 15px; line-height: 1.2; text-align: center; box-shadow: 0 3px 0 #0003; will-change: transform; z-index: 1; } #iam .bubble::after { content: ''; position: absolute; left: 50%; bottom: -9px; margin-left: -9px; border: 9px solid transparent; border-top-color: #fff; border-bottom: 0; } #iam .bubble.side::after { display: none; }
+#iam .bubble .ics { display: flex; gap: 5px; font-size: 27px; line-height: 1.1; align-items: center; } #iam .noise { width: 30px; height: 26px; border-radius: 6px; background: repeating-linear-gradient(97deg, #2b2350 0 2px, #fff 2px 4px, #8b84a8 4px 7px, #fff 7px 8px); animation: iam-noise .22s steps(3) infinite; } @keyframes iam-noise { to { background-position: 23px 9px } }
+#iam .mark { left: 0; top: 0; display: flex; flex-direction: column; align-items: center; will-change: transform; } #iam .mark i { width: 22px; height: 22px; background: var(--accent); border: 3px solid #fff; border-radius: 50% 50% 50% 4px; transform: rotate(-45deg); box-shadow: 0 2px 5px #0005; } #iam .mark b { font-size: 13px; font-weight: 900; color: #fff; text-shadow: 0 0 4px #000, 0 1px 2px #000; margin-top: 7px; white-space: nowrap; }
+#iam .ping { left: 0; top: 0; width: 0; height: 0; will-change: transform; } #iam .ping i { position: absolute; left: -46px; top: -46px; width: 92px; height: 92px; border-radius: 50%; border: 4px solid var(--c); box-sizing: border-box; opacity: 0; animation: iam-ping 1.05s linear infinite; } #iam .ping i:nth-child(2) { animation-delay: -.35s; } #iam .ping i:nth-child(3) { animation-delay: -.7s; } @keyframes iam-ping { from { transform: scale(.25); opacity: 1 } to { transform: scale(1.25); opacity: 0 } }
+#iam .ping .arr { display: none; position: absolute; left: -17px; top: -17px; width: 34px; height: 34px; border-radius: 50% 6px 50% 50%; background: var(--c); border: 3px solid #fff; box-sizing: border-box; transform: rotate(calc(var(--a) + 45deg)); } #iam .ping.out .arr { display: block; } #iam .ping b { position: absolute; left: -17px; top: -17px; width: 34px; height: 34px; display: grid; place-items: center; font-size: 17px; color: var(--ink); } #iam .ping b svg { width: 20px; }
+#iam .toasts { left: 50%; top: 20%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 6px; align-items: center; width: 92%; } #iam .toast { background: var(--ink); color: #fff; border-radius: 99px; padding: 8px 18px; font-size: 16px; font-weight: 900; text-align: center; box-shadow: 0 3px 0 #0003; animation: iam-toast var(--sec) both; } #iam .toast.big { font-size: 25px; background: none; box-shadow: none; text-shadow: 0 3px 0 #0006, 0 0 14px #0006; } @keyframes iam-toast { 0% { transform: scale(.7) } 7% { transform: scale(1.06) } 11%, 88% { transform: none; opacity: 1 } 100% { transform: translateY(-14px); opacity: 0 } }
+#iam .hint { left: 50%; bottom: 12%; transform: translateX(-50%); max-width: 78%; text-align: center; color: #fff; font-size: 17px; font-weight: 900; text-shadow: 0 1px 2px #000a, 0 0 9px #000a; }
+#iam .finder { box-shadow: 0 0 0 200vmax #0007; outline: 3px solid #fff; border-radius: 4px; display: none; } #iam .finder.on { display: block; } #iam .finder::before { content: ''; position: absolute; inset: 33.3% 0; border: solid #fff5; border-width: 1px 0; } #iam .finder::after { content: ''; position: absolute; inset: 0 33.3%; border: solid #fff5; border-width: 0 1px; }
+#iam .dev { left: 8px; bottom: 6px; color: #b9ffcf; font: 700 11px/1.35 ui-monospace, monospace; text-shadow: 0 1px 2px #000; white-space: pre; z-index: 5; }
+
+/* рука-указатель: точка привязки — кончик пальца */
+#iam .guide { left: 0; top: 0; width: 0; height: 0; display: none; z-index: 2; will-change: transform; } #iam .guide.on { display: block; } #iam .guide > * { position: absolute; }
+#iam .guide .hand { left: -20px; top: -4px; width: 58px; transform-origin: 20px 4px; rotate: -18deg; filter: drop-shadow(0 4px 3px #0005); animation: iam-tap 1.15s ease-in-out infinite; } #iam .guide .hand svg { display: block; width: 100%; } #iam .guide.flip .hand { rotate: 158deg; }
+#iam .guide .ring { left: -27px; top: -27px; width: 54px; height: 54px; box-sizing: border-box; border-radius: 50%; border: 4px solid var(--accent); box-shadow: 0 0 0 2px #0003; animation: iam-ring 1.15s ease-out infinite; } #iam .guide .lamp { left: calc(var(--hole) * -1); top: calc(var(--hole) * -1); width: calc(var(--hole) * 2); height: calc(var(--hole) * 2); border-radius: 50%; display: none; }
+#iam .guide.strong .hand { scale: 1.3; animation-duration: .8s; } #iam .guide.strong .ring { animation-duration: .8s; border-width: 6px; } #iam .guide.strong.do-tap .lamp, #iam .guide.strong.do-hold .lamp { display: block; box-shadow: 0 0 0 200vmax #15121f73; }
+@keyframes iam-tap { 0%, 100% { transform: translate(9px, 15px) } 42%, 58% { transform: none } } @keyframes iam-ring { 0%, 44% { transform: scale(.2); opacity: 0 } 50% { transform: scale(.45); opacity: 1 } 100% { transform: scale(1.35); opacity: 0 } }
+#iam .guide.flip .hand { animation-name: iam-tap2; } @keyframes iam-tap2 { 0%, 100% { transform: translate(-7px, -15px) } 42%, 58% { transform: none } }
+#iam .guide.do-hold .hand { animation: none; } #iam .guide.do-hold .ring { animation: iam-hold 1.5s linear infinite; } @keyframes iam-hold { 0% { transform: scale(.5); opacity: 1 } 80% { transform: scale(1.25); opacity: 1 } 100% { transform: scale(1.25); opacity: 0 } }
+#iam .guide .rail { display: none; left: -70px; top: -5px; width: 140px; height: 10px; border-radius: 9px; background: #fffa; box-shadow: 0 0 0 2px #0002; } #iam .guide.do-look .rail { display: block; } #iam .guide.do-look .ring, #iam .guide.do-none .ring, #iam .guide.do-none .hand { display: none; } #iam .guide.vert .rail { rotate: 90deg; }
+#iam .guide.do-look .hand { animation: iam-swipe 1.5s ease-in-out infinite; } @keyframes iam-swipe { 0%, 12% { transform: translateX(calc(var(--dir) * -58px)) } 72%, 100% { transform: translateX(calc(var(--dir) * 58px)) } } #iam .guide.do-look.vert .hand { animation-name: iam-swipe-v; } @keyframes iam-swipe-v { 0%, 12% { transform: translateY(calc(var(--dir) * -46px)) } 72%, 100% { transform: translateY(calc(var(--dir) * 46px)) } }
+#iam .guide.do-walk .ring { left: -56px; top: -56px; width: 112px; height: 112px; border-color: #fffc; background: #fff3; animation: none; } #iam .guide.do-walk .hand { animation: iam-push 1.4s ease-in-out infinite; } @keyframes iam-push { 0%, 15% { transform: none } 60%, 90% { transform: translateY(-42px) } }
+#iam .guide .keys { display: none; } #iam .guide.desk .hand, #iam .guide.desk .ring { display: none; } #iam .guide.desk .keys { display: grid; left: -56px; top: -40px; grid-template: 34px 34px / 34px 34px 34px; gap: 5px; } #iam .guide .keys i { display: grid; place-items: center; border-radius: 9px; background: var(--paper); box-shadow: 0 var(--edge) 0 #0004; font-style: normal; font-size: 16px; font-weight: 900; } #iam .guide .keys i:first-child { grid-area: 1 / 2; } #iam .guide .keys i:nth-child(2) { grid-area: 2 / 1; }
+#iam .guide-cap { left: 0; top: 0; display: none; padding: 9px 16px 10px; border-radius: 15px; background: var(--ink); color: #fff; font-size: 18px; font-weight: 900; line-height: 1.15; text-align: center; white-space: nowrap; box-shadow: 0 var(--edge) 0 #0004; z-index: 2; will-change: transform; } #iam .guide-cap.on { display: block; } #iam .guide-cap.strong { background: var(--accent); color: var(--ink); font-size: 21px; }
+
+/* карточка-экран */
+#iam .over { position: absolute; inset: 0; background: #15121fa8; display: grid; place-items: center; pointer-events: auto; z-index: 4; padding: 16px; box-sizing: border-box; touch-action: manipulation; }
+#iam .card { background: var(--paper); border-radius: calc(var(--round) + 8px); padding: 14px 18px; width: min(520px, 100%); box-sizing: border-box; max-height: 100%; overflow: auto; box-shadow: 0 6px 0 #0004; text-align: center; animation: iam-card .22s; } @keyframes iam-card { from { transform: scale(.9) } }
+#iam .card h2 { margin: 0 0 6px; font-size: 25px; font-weight: 1000; line-height: 1.1; } #iam .card p { margin: 0 0 12px; font-size: 16px; font-weight: 700; line-height: 1.35; white-space: pre-line; } #iam .card .icon { font-size: 50px; line-height: 1.1; } #iam .card .pic { width: 100%; border-radius: 12px; margin-bottom: 12px; display: block; }
+#iam .card .go { display: block; width: 100%; min-height: 50px; margin-top: 9px; border-radius: 15px; background: var(--accent); font-size: 18px; font-weight: 900; box-shadow: 0 4px 0 color-mix(in srgb, var(--accent) 72%, #000); } #iam .card .go:active { transform: translateY(3px); box-shadow: none; } #iam .card .go.alt { background: #0000000d; box-shadow: none; } #iam .card .go.cheat { background: none; border: 2.5px dashed #0004; box-shadow: none; font-size: 15px; min-height: 44px; }
+#iam .card .btnsrow { display: grid; grid-template-columns: 1fr 1fr; gap: 0 9px; } #iam .card.cheats { width: min(660px, 100%); } #iam .card.cheats .btnsrow { grid-template-columns: repeat(4, 1fr); gap: 7px; } #iam .card .head { grid-column: 1 / -1; text-align: left; font-size: 14px; font-weight: 900; color: var(--soft); margin: 6px 2px -3px; }
+#iam .card .go.chip { height: auto; margin: 0; min-height: 42px; padding: 6px 8px; font-size: 13.5px; line-height: 1.15; background: #0000000d; box-shadow: none; border-radius: 13px; } #iam .card .go.chip.place { text-align: left; padding-left: 12px; } #iam .card .go.chip.danger { grid-column: 1 / -1; background: none; border: 2.5px dashed #0004; margin-top: 6px; } #iam .card.cheats .go:not(.chip) { grid-column: 1 / -1; margin: 0 0 4px; }
+/* «уменьшить движение»: класс ставит kit/index.js по настройке системы или ?calm. Бесконечное — замирает в читаемом виде, а не мигает */
+#iam.calm * { animation-duration: .01s !important; transition: none !important; } #iam.calm .toast { animation-duration: var(--sec) !important; } #iam.calm .task.done { animation: none; background: var(--good); }
+#iam.calm .noise, #iam.calm .ping i, #iam.calm .guide .hand, #iam.calm .guide .ring { animation: none !important; } #iam.calm .ping i:nth-child(1) { opacity: .95; transform: scale(.55); } #iam.calm .ping i:nth-child(2) { opacity: .5; transform: scale(.95); }
+#iam.calm .guide .ring { opacity: 1; transform: scale(.85); } #iam.calm .guide.do-look .hand { transform: translateX(calc(var(--dir) * 58px)); } #iam.calm .guide.do-look.vert .hand { transform: translateY(calc(var(--dir) * 46px)); } #iam.calm .guide.do-walk .hand { transform: translateY(-42px); }
